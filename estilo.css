@@ -1,0 +1,23 @@
+* { box-sizing: border-box }
+body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; color: #f3eefc; font-size: 14px;
+  background: radial-gradient(120% 60% at 50% 0%, #33254f 0%, #17121f 70%); min-height: 100vh }
+h1 { font: 700 20px Georgia, serif; margin: 0 0 2px; color: #f1d58a; letter-spacing: .5px }
+.sub { font-size: 12px; opacity: .7; margin-bottom: 10px }
+button { padding: 9px 12px; border: 1px solid #ffffff1f; border-radius: 10px; background: #2b2240; color: inherit;
+  font: inherit; cursor: pointer; transition: transform .08s, background .15s }
+button:hover { background: #3a2f57 } button:active { transform: scale(.97) } button:disabled { opacity: .45 }
+button.sim { background: linear-gradient(#d85a24, #a53a10); border-color: #ffb08055 }
+input, select { font: inherit; color: inherit; background: #0f0c16; border: 1px solid #ffffff26; border-radius: 10px; padding: 9px 10px }
+.linha { display: flex; gap: 8px; align-items: center; margin: 10px 0 } .linha span { flex: 1 }
+.grande { display: block; width: 100%; margin: 8px 0; text-align: left }
+.abas { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 }
+.aba { padding: 6px 9px; border-radius: 99px; font-size: 17px; line-height: 1.2 }
+.aba.ativa { background: var(--cor); border-color: #fff8; box-shadow: 0 0 10px var(--cor) }
+.secao { font: 700 13px Georgia, serif; margin: 12px 0 6px; border-bottom: 2px solid var(--cor); padding-bottom: 3px }
+.cartas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.carta { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 3px; padding: 9px;
+  border-left: 4px solid var(--cor); background: linear-gradient(135deg, color-mix(in srgb, var(--cor) 28%, #221b33), #221b33 70%) }
+.carta .ico { font-size: 22px; line-height: 1 } .carta b { font-size: 13px; line-height: 1.2 } .carta small { font-size: 11px; opacity: .72 }
+.volume { display: flex; align-items: center; gap: 8px; margin-bottom: 8px } .volume input { flex: 1; padding: 0 }
+.vazio { text-align: center; opacity: .75; margin: 30px 10px }
+label.item { display: flex; gap: 8px; align-items: center; padding: 5px 2px }

@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="estilo.css?v=17">
+<b id="titulo">Falharam na salvaguarda?</b>
+<main></main>
+<button id="fechar">Fechar</button>
+<script type="module">
+  import { OBR, ID, CONDICOES, aplicarCondicao } from "./comum.js?v=17";
+  const { condicao, alvos, chave, quem, calcula, cura } = JSON.parse(new URLSearchParams(location.search).get("d"));
+  const sair = () => OBR.popover.close(`${ID}/confirmar`);
+  OBR.onReady(() => {
+    fechar.onclick = sair;
+    if (cura) titulo.textContent = "Quem é aliado e recebe?";
+    let faltam = alvos.length;
+    for (const [id, nome] of alvos) {
+      const linha = document.createElement("div");
+      linha.className = "linha";
+      const rotulo = document.createElement("span");
+      rotulo.textContent = cura ? nome : calcula ? `${nome} falhou?` : `${nome} ${CONDICOES[condicao].pergunta}`;
+      linha.append(rotulo);
+      for (const sim of [true, false]) {
+        const b = document.createElement("button");
+        b.textContent = sim ? "Sim" : "Não";
+        if (sim) b.className = "sim";
+        b.onclick = async () => {
+          linha.querySelectorAll("button").forEach((x) => (x.disabled = true));
+          try {
+            // na cura, "Não" não cura; no dano, "Não" causa só metade
+            if (calcula && (sim || !cura)) await OBR.broadcast.sendMessage(`${ID}/resolver`,
+              { chave, quem, alvos: [{ id, falhou: sim }] }, { destination: "ALL" });
+            if (sim && condicao) await aplicarCondicao(id, condicao);
+          } catch {
+            OBR.notification.show("Sem permissão para marcar esse boneco: peça ao mestre", "ERROR");
+          }
+          linha.remove();
+          if (--faltam === 0) sair();
+        };
+        linha.append(b);
+      }
+      document.querySelector("main").append(linha);
+    }
+  });
+</script>

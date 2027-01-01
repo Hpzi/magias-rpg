@@ -1,0 +1,21 @@
+{
+  "name": "Livro de Magias",
+  "version": "1.7.0",
+  "manifest_version": 1,
+  "description": "Conjure feitiços com mira, efeitos e condições",
+  "icon": "/magias-rpg/icon.svg",
+  "background_url": "/magias-rpg/background.html?v=16",
+  "permissions": [
+    {
+      "name": "autoplay",
+      "reason": "Tocar os sons das magias"
+    }
+  ],
+  "action": {
+    "title": "Livro de Magias",
+    "icon": "/magias-rpg/icon.svg",
+    "popover": "/magias-rpg/index.html?v=16",
+    "width": 360,
+    "height": 560
+  }
+}

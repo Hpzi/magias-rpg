@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="estilo.css?v=17">
+<b id="titulo"></b>
+<main></main>
+<button id="fechar">Não remover</button>
+<script type="module">
+  import { OBR, ID, CONDICOES, removerCondicoes } from "./comum.js?v=17";
+  const { alvos } = JSON.parse(new URLSearchParams(location.search).get("d"));
+  const sair = () => OBR.popover.close(`${ID}/purificar`);
+  titulo.textContent = "Qual condição remover?";
+  OBR.onReady(() => {
+    fechar.onclick = sair;
+    let faltam = alvos.length;
+    for (const { id, nome, tem } of alvos) {
+      const bloco = document.createElement("div");
+      bloco.append(Object.assign(document.createElement("div"), { className: "sub", textContent: nome }));
+      for (const c of tem) {
+        const b = document.createElement("button");
+        b.className = "grande";
+        b.textContent = CONDICOES[c].texto;
+        b.onclick = async () => {
+          try { await removerCondicoes([id], c); } catch { OBR.notification.show("Sem permissão: peça ao mestre", "ERROR"); }
+          bloco.remove();
+          if (--faltam === 0) sair();
+        };
+        bloco.append(b);
+      }
+      document.querySelector("main").append(bloco);
+    }
+  });
+</script>

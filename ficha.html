@@ -1,0 +1,170 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="estilo.css?v=17">
+<style>
+  .coracao { position: relative; width: 320px; height: 326px; margin: 0 auto }
+  .coracao svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 10px #ff4d6d66) }
+  .cel { position: absolute; width: 112px; text-align: center; transform: translateX(-50%) }
+  .cel label { display: block; font: 700 10px Georgia, serif; letter-spacing: 1px; color: #ffd9de }
+  .cel .par { display: flex; justify-content: center; align-items: center; gap: 5px }
+  .cel b { font: 700 22px Georgia, serif; min-width: 38px; text-align: right }
+  .cel input, .cel .max { width: 46px; padding: 3px; text-align: center; font-size: 14px }
+  .cel b.longo { font-size: 17px }
+  .nome { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); width: 240px; text-align: center;
+    background: none; border: 0; border-bottom: 1px solid #ffffff55; border-radius: 0; font: 700 18px Georgia, serif; padding: 2px; color: #ffe9b0 }
+  .legenda { font-size: 11px; opacity: .65; text-align: center; margin: 6px 0 }
+  .quatro { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; font-size: 11px }
+  .quatro input { width: 100%; text-align: center }
+  .dois { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 }
+  .dois > * { min-width: 0 } .dois input { width: 100% }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px } .chips button { padding: 5px 8px; font-size: 12px }
+  .chips button.on { background: #7a2f55; border-color: #ff9ac0 }
+</style>
+<div id="app">Carregando…</div>
+<script type="module">
+  import { OBR, ID, M_COND, CONDICOES, nomeDe, aplicarCondicao, removerCondicoes } from "./comum.js?v=17";
+  import * as F from "./ficha.js?v=17";
+  const id = new URLSearchParams(location.search).get("id");
+  const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
+  const fechar = () => OBR.modal.close(`${ID}/ficha`);
+  const botaoFechar = () => el("button", { className: "grande", textContent: "Fechar", onclick: fechar });
+  const inteiro = (v) => Math.round(Number(v) || 0);
+  let mestre = false, eu = "", valor = "", ultimo = "";
+
+  async function estado() {
+    const [[token], sala, jogadores] = await Promise.all([OBR.scene.items.getItems([id]), OBR.room.getMetadata(), OBR.party.getPlayers()]);
+    return { token, sala, jogadores, f: token && F.ler(token, sala) };
+  }
+
+  // sempre altera a versão mais nova da ficha, para um não apagar a mudança do outro
+  let gravando = Promise.resolve();
+  function mudar(fn) {
+    gravando = gravando.then(async () => {
+      const { token, f } = await estado();
+      if (!f) return;
+      const novo = structuredClone(f);
+      fn(novo, token);
+      await F.salvar(id, novo);
+    }).catch((e) => OBR.notification.show("Não consegui salvar a ficha: " + (e?.error?.message ?? e?.message ?? e), "ERROR"))
+      .then(() => desenhar(true));
+  }
+
+  const numero = (v, fn, extra = {}) => el("input", { type: "number", value: v, ...extra, onchange: (e) => mudar((f) => fn(f, inteiro(e.target.value))) });
+
+  function coracao(f, c, ve) {
+    const caixa = el("div", { className: "coracao" });
+    caixa.innerHTML = `<svg viewBox="0 0 340 340" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8e1f3f"/><stop offset="1" stop-color="#3a0d22"/></linearGradient></defs>
+      <path d="M170 335 C55 268 3 192 3 105 C3 45 45 6 95 6 C133 6 158 27 170 55 C182 27 207 6 245 6 C295 6 337 45 337 105 C337 192 285 268 170 335Z"
+      fill="url(#g)" stroke="#f1d58a" stroke-width="3"/></svg>`;
+    const cel = (rotulo, x, y, ...dentro) => {
+      const d = el("div", { className: "cel" }, el("label", { textContent: rotulo }), el("div", { className: "par" }, ...dentro));
+      d.style.left = x + "px"; d.style.top = y + "px"; caixa.append(d);
+    };
+    const grande = (v, longo) => el("b", { textContent: v, className: longo ? "longo" : "" });
+    caixa.append(el("input", { className: "nome", value: f.nome, onchange: (e) => mudar((n) => { n.nome = e.target.value; }) }));
+    // à esquerda o valor verdadeiro, à direita os pontos
+    const recurso = (rotulo, x, atual, max, pontos, chaveAtual, chave) => cel(rotulo, x, 100,
+      ve ? el("input", { type: "number", value: atual, title: "atual", onchange: (e) => mudar((n) => { n[chaveAtual] = Math.max(0, Math.min(inteiro(e.target.value), n[chave] * 10)); }) }) : grande("?"),
+      el("span", { textContent: "/ " + (ve ? max : "?") }));
+    recurso("❤ HP", 98, c.vida, c.maxVida, f.hp, "vida", "hp");
+    recurso("✦ ANIMA", 222, c.animaAtual, c.maxAnima, f.anima, "animaAtual", "anima");
+    const atributo = (rotulo, x, y, chave) => cel(rotulo, x, y, grande(c[chave]),
+      numero(f[chave], (n, v) => { n[chave] = v; }, { title: "pontos" }));
+    atributo("FORÇA", 98, 150, "forca");
+    atributo("MAGIA", 222, 150, "magia");
+    atributo("VELOCIDADE", 112, 200, "velocidade");
+    cel("🛡 DEFESA", 228, 200, grande(ve ? c.defesa : "?"), ...(ve ? [numero(f.defesa, (n, v) => { n.defesa = v; })] : []));
+    cel("VIDA TEMP.", 170, 252, numero(f.temp, (n, v) => { n.temp = Math.max(0, v); }));
+    return caixa;
+  }
+
+  async function desenhar(forcar) {
+    const { token, sala, jogadores, f } = await estado();
+    if (!token) return fechar();
+    const assinatura = JSON.stringify([f, token.metadata[M_COND], jogadores.map((p) => p.id)]);
+    if (!forcar && (assinatura === ultimo || app.contains(document.activeElement) && document.activeElement.tagName === "INPUT")) return;
+    ultimo = assinatura;
+
+    if (!f) {
+      const salvas = Object.entries(sala).filter(([k, v]) => k.startsWith(F.SALA) && v);
+      app.replaceChildren(el("h1", { textContent: nomeDe(token) }),
+        el("div", { className: "sub", textContent: mestre ? "Este boneco ainda não tem ficha." : "O mestre ainda não criou a ficha deste boneco." }),
+        ...(mestre ? [el("button", { className: "sim grande", textContent: "❤ Criar ficha", onclick: async () => { await F.salvar(id, F.nova(nomeDe(token))); desenhar(true); } }),
+          ...salvas.map(([k, v]) => el("button", { className: "grande", textContent: `Usar ficha salva: ${v.nome} (${v.nomeDono})`,
+            onclick: async () => { await F.vincular(id, k.slice(F.SALA.length)); await F.donoNoGrimorio(id, v.dono, v.nomeDono); desenhar(true); } }))] : []),
+        botaoFechar());
+      return;
+    }
+    if (!mestre && f.dono !== eu) {
+      app.replaceChildren(el("div", { className: "vazio", textContent: "Só o dono desta ficha e o mestre podem abri-la." }), botaoFechar());
+      return;
+    }
+    const c = F.calcular(f, token), ve = mestre || !f.ocultar;
+    const campo = el("input", { type: "number", min: 0, placeholder: "Quantidade", value: valor, style: "width:100%", oninput: (e) => { valor = e.target.value; } });
+    const acao = (texto, fn) => el("button", { textContent: texto, onclick: () => {
+      const v = Math.max(0, inteiro(valor));
+      if (!v) return campo.focus();
+      valor = "";
+      mudar((n, t) => fn(n, t, v, F.calcular(n, t)));
+    } });
+    const pontos = (rotulo, chave) => el("div", {}, rotulo, numero(f[chave], (n, v) => { n[chave] = Math.max(0, v); }));
+    const sinal = (v) => (v > 0 ? "+" : "") + v;
+    const conds = token.metadata[M_COND] ?? {};
+    const partes = [
+      coracao(f, c, ve),
+      el("div", { className: "legenda", textContent: "número grande = valor verdadeiro • caixa = seus pontos" }),
+      el("div", { className: "legenda", textContent: `Das condições: acerto ${sinal(c.acerto)} • dano ${sinal(c.dano)} • dano de magia ${sinal(c.danoMagia)}` }),
+      el("div", { className: "secao", textContent: "Dano e recuperação" }), campo,
+      el("div", { className: "dois" },
+        acao("💥 Levar dano", (n, t, v) => F.ferir(n, t, v)),
+        acao("💚 Curar HP", (n, t, v, k) => { n.vida = Math.min(k.maxVida, k.vida + v); }),
+        acao("✦ Gastar Anima", (n, t, v, k) => { n.animaAtual = Math.max(0, k.animaAtual - v); }),
+        acao("🔷 Recuperar Anima", (n, t, v, k) => { n.animaAtual = Math.min(k.maxAnima, k.animaAtual + v); })),
+      el("button", { className: "grande", textContent: "Restaurar HP e Anima", onclick: () => mudar((n) => { n.vida = null; n.animaAtual = null; }) }),
+      ...(ve ? [el("div", { className: "secao", textContent: "Pontos de HP e Anima (1 ponto = 10)" }),
+        el("div", { className: "dois" }, pontos("Pontos de HP", "hp"), pontos("Pontos de Anima", "anima"))] : []),
+      el("div", { className: "secao", textContent: "Bônus / penalidade (direto no valor verdadeiro)" }),
+      el("div", { className: "quatro" }, ...[["Força", "forca"], ["Magia", "magia"], ["Veloc.", "velocidade"], ["Defesa", "defesa"]]
+        .map(([r, k]) => el("div", {}, r, numero(f.bonus[k], (n, v) => { n.bonus[k] = v; })))),
+      el("div", { className: "secao", textContent: "Condições (toque para pôr ou tirar)" }),
+      el("div", { className: "chips" }, ...Object.entries(CONDICOES).map(([k, v]) => el("button", {
+        textContent: v.texto, className: k in conds ? "on" : "", onclick: async () => {
+          try { await (k in conds ? removerCondicoes([id], k) : aplicarCondicao(id, k)); }
+          catch { OBR.notification.show("O Owlbear não deixou você alterar este boneco; peça ao mestre.", "ERROR"); }
+          desenhar(true);
+        } }))),
+    ];
+    if (mestre) {
+      const dono = el("select", { style: "width:100%" }, el("option", { value: "", textContent: "NPC (sem jogador)" }),
+        ...jogadores.map((p) => el("option", { value: p.id, textContent: p.name })));
+      if (f.dono && !jogadores.some((p) => p.id === f.dono)) dono.append(el("option", { value: f.dono, textContent: `${f.nomeDono || "Jogador"} (fora da sala)` }));
+      dono.value = f.dono;
+      dono.onchange = () => {
+        const nomeDono = dono.value ? dono.selectedOptions[0].textContent.replace(" (fora da sala)", "") : "";
+        mudar((n) => { n.dono = dono.value; n.nomeDono = nomeDono; });
+        F.donoNoGrimorio(id, dono.value, nomeDono);
+      };
+      const esconder = el("input", { type: "checkbox", checked: f.ocultar, onchange: () => mudar((n) => { n.ocultar = esconder.checked; }) });
+      let certeza = false;
+      partes.push(el("div", { className: "secao", textContent: "Mestre" }), dono,
+        el("label", { className: "item" }, esconder, "Esconder HP, Anima e Defesa dos jogadores"),
+        el("button", { className: "grande", textContent: "Apagar ficha", onclick: async (e) => {
+          if (!certeza) { certeza = true; e.target.textContent = "Toque de novo para apagar"; return; }
+          await F.apagar(id); desenhar(true);
+        } }));
+    }
+    const rolagem = window.scrollY;
+    app.replaceChildren(...partes, botaoFechar());
+    window.scrollTo(0, rolagem);
+  }
+
+  OBR.onReady(async () => {
+    mestre = (await OBR.player.getRole()) === "GM";
+    eu = await OBR.player.getId();
+    OBR.room.onMetadataChange(() => desenhar());
+    OBR.scene.items.onChange(() => desenhar());
+    desenhar(true);
+  });
+</script>

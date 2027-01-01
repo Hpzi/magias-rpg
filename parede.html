@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="estilo.css?v=17">
+<b id="titulo">Parede de Folhas</b>
+<div class="linha"><span>Dano recebido</span><input id="dano" type="number" min="0" value="10">
+  <button id="aplicar" class="sim">Aplicar</button></div>
+<button id="remover" class="grande">Remover parede</button>
+<button id="fechar" class="grande">Fechar</button>
+<script type="module">
+  import { OBR, ID, M_PAREDE } from "./comum.js?v=17";
+  const { id } = JSON.parse(new URLSearchParams(location.search).get("d"));
+  const sair = () => OBR.popover.close(`${ID}/parede`);
+  OBR.onReady(async () => {
+    const [p] = await OBR.scene.items.getItems([id]);
+    if (!p) return sair();
+    titulo.textContent = `Parede de Folhas: ${p.metadata[M_PAREDE]} de vida`;
+    fechar.onclick = sair;
+    remover.onclick = async () => { await OBR.scene.items.deleteItems([id]); sair(); };
+    aplicar.onclick = async () => {
+      const vida = p.metadata[M_PAREDE] - Math.max(0, Number(dano.value) || 0);
+      if (vida <= 0) await OBR.scene.items.deleteItems([id]);
+      else await OBR.scene.items.updateItems([id], (l) => { for (const i of l) i.metadata[M_PAREDE] = vida; });
+      OBR.notification.show(vida > 0 ? `Parede de Folhas: ${vida} de vida` : "A Parede de Folhas caiu!", "INFO");
+      sair();
+    };
+  });
+</script>

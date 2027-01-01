@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="estilo.css?v=17">
+<div id="app">Carregando…</div>
+<script type="module">
+  import { OBR, ID, ELEMENTOS, M_GRIM, nomeDe } from "./comum.js?v=17";
+  import { CORES, ICONES } from "./visual.js?v=17";
+  import { ler, salvar as gravar } from "./ficha.js?v=17";
+  const id = new URLSearchParams(location.search).get("id");
+  const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
+  const sair = () => OBR.popover.close(`${ID}/grimorio`);
+
+  OBR.onReady(async () => {
+    const [token] = await OBR.scene.items.getItems([id]);
+    if (!token) return sair();
+    const atual = token.metadata[M_GRIM] ?? { dono: "", magias: [] };
+    const jogadores = await OBR.party.getPlayers();
+    const dono = el("select", { style: "width:100%" },
+      el("option", { value: "", textContent: "Quem o Owlbear indicar como dono do boneco" }),
+      ...jogadores.map((p) => el("option", { value: p.id, textContent: p.name })));
+    if (atual.dono && !jogadores.some((p) => p.id === atual.dono)) {
+      dono.append(el("option", { value: atual.dono, textContent: `${atual.nomeDono || "Jogador"} (fora da sala)` }));
+    }
+    dono.value = atual.dono;
+    const marcadas = new Set(atual.magias);
+    const blocos = ELEMENTOS.map(([nome, feiticos], i) => {
+      const caixas = feiticos.filter((f) => !f.oculto).map((f) => {
+        const c = el("input", { type: "checkbox", checked: marcadas.has(f.id) });
+        c.onchange = () => (c.checked ? marcadas.add(f.id) : marcadas.delete(f.id));
+        return el("label", { className: "item" }, c, `${ICONES[f.id]} ${f.nome}`);
+      });
+      const todas = el("button", { textContent: "todas", onclick: () => {
+        const ligar = caixas.some((l) => !l.firstChild.checked);
+        for (const l of caixas) { l.firstChild.checked = ligar; l.firstChild.onchange(); }
+      } });
+      const bloco = el("div", {}, el("div", { className: "secao linha" }, el("span", { textContent: nome }), todas), ...caixas);
+      bloco.style.setProperty("--cor", CORES[i]);
+      return bloco;
+    });
+    const salvar = el("button", { className: "sim grande", textContent: "Salvar", onclick: async () => {
+      const nomeDono = dono.value ? dono.selectedOptions[0].textContent.replace(" (fora da sala)", "") : "";
+      await OBR.scene.items.updateItems([id], (l) => {
+        for (const t of l) t.metadata[M_GRIM] = { dono: dono.value, nomeDono, magias: [...marcadas] };
+      });
+      const [novo] = await OBR.scene.items.getItems([id]);
+      const ficha = ler(novo, await OBR.room.getMetadata());
+      if (ficha) await gravar(id, { ...ficha, dono: dono.value, nomeDono });
+      OBR.notification.show(`Magias de ${nomeDe(token)} salvas`, "SUCCESS");
+      sair();
+    } });
+    app.replaceChildren(el("h1", { textContent: `Magias de ${nomeDe(token)}` }),
+      el("div", { className: "sub", textContent: "Jogador que controla este boneco:" }), dono, ...blocos,
+      salvar, el("button", { className: "grande", textContent: "Cancelar", onclick: sair }));
+  });
+</script>
