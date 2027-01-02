@@ -1,11 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="estilo.css?v=17">
+<link rel="stylesheet" href="estilo.css?v=18">
 <b id="titulo"></b>
 <main></main>
 <button id="fechar">Não remover</button>
 <script type="module">
-  import { OBR, ID, CONDICOES, removerCondicoes } from "./comum.js?v=17";
+  import { OBR, ID, CONDICOES, removerCondicoes } from "./comum.js?v=18";
   const { alvos } = JSON.parse(new URLSearchParams(location.search).get("d"));
   const sair = () => OBR.popover.close(`${ID}/purificar`);
   titulo.textContent = "Qual condição remover?";

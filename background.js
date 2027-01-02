@@ -1,11 +1,11 @@
 import { OBR, ID, FEITICOS, M_COND, M_PAREDE, M_OBJ, M_NIVEL, M_GRIM, ehMeu, temMagia, nomeDe, aplicarCondicao, removerCondicoes,
-  buildShape, buildLine, buildCurve, buildLabel } from "./comum.js?v=17";
-import { animar } from "./efeitos.js?v=17";
-import { tocarEvento } from "./som.js?v=17";
-import { iniciarCondicoes } from "./condicoes.js?v=17";
-import { FORMULAS } from "./regras.js?v=17";
-import { iniciarCombate, falta } from "./combate.js?v=17";
-import { iniciarBarras } from "./barras.js?v=17";
+  buildShape, buildLine, buildCurve, buildLabel } from "./comum.js?v=18";
+import { animar } from "./efeitos.js?v=18";
+import { tocarEvento } from "./som.js?v=18";
+import { iniciarCondicoes } from "./condicoes.js?v=18";
+import { FORMULAS } from "./regras.js?v=18";
+import { iniciarCombate, falta } from "./combate.js?v=18";
+import { iniciarBarras } from "./barras.js?v=18";
 
 const FERRAMENTA = `${ID}/ferramenta`;
 const MODO = `${ID}/mirar`;
@@ -156,7 +156,7 @@ async function atingidos(d) {
 }
 
 const abrir = (nome, dados, altura) => OBR.popover.open({
-  id: `${ID}/${nome}`, url: `${arquivo(nome + ".html")}?v=17&d=${encodeURIComponent(JSON.stringify(dados))}`,
+  id: `${ID}/${nome}`, url: `${arquivo(nome + ".html")}?v=18&d=${encodeURIComponent(JSON.stringify(dados))}`,
   width: 340, height: Math.min(440, altura), disableClickAway: true,
 });
 
@@ -174,7 +174,7 @@ function objeto(tipo, g, centro, lado, { circulo, camada = "PROP", extra } = {})
   const b = buildShape().shapeType(circulo ? "CIRCLE" : "RECTANGLE").width(lado).height(lado)
     .position(circulo ? centro : { x: centro.x - lado / 2, y: centro.y - lado / 2 })
     .fillColor("#1a1014").fillOpacity(0.12).strokeOpacity(0).layer(camada)
-    .name({ chuva: "Chuva de Lâminas", tornado: "Tornado Sufocante", lua: "Lua Ensanguentada", raiz: "Raízes corrompidas", espinhos: "Campo de Espinhos", arvore: "Árvore Mãe" }[tipo])
+    .name({ chuva: "Chuva de Lâminas", tornado: "Tornado Sufocante", lua: "Lua Ensanguentada", raiz: "Raízes corrompidas", espinhal: "Campo de Espinhos Selvagens", espinhos: "Campo de Espinhos", arvore: "Árvore Mãe" }[tipo])
     .metadata({ [M_OBJ]: { tipo, grupo: g, ...extra } });
   return b.build();
 }
@@ -243,14 +243,16 @@ async function frutificar() {
 }
 
 // manda o mestre calcular dano ou cura
-const calcularDano = (chave, quem, ids, valor) => ids.length && OBR.broadcast.sendMessage(`${ID}/resolver`,
-  { chave, quem, valor, alvos: ids.map((id) => ({ id, falhou: true })) }, { destination: "ALL" });
+const calcularDano = (chave, quem, ids, valor, critico) => ids.length && OBR.broadcast.sendMessage(`${ID}/resolver`,
+  { chave, quem, valor, critico, alvos: ids.map((id) => ({ id, falhou: true })) }, { destination: "ALL" });
 
 async function depois(disparos, alvos, golpes) {
   const f = FEITICOS[disparos[0].chave];
   if (f.forma === "parede") return criarParede(disparos[0]);
   if (f.cria === "raizes") return criarRaizes(disparos);
   if (f.cria === "espinhos") return criarEspinhos(disparos[0]);
+  if (f.cria === "espinhal") return OBR.scene.items.addItems(
+    [objeto("espinhal", grupo(), disparos[0].para, disparos[0].raio * 2, { circulo: true, camada: "DRAWING" })]);
   if (f.cria === "chuva" || f.cria === "tornado" || f.cria === "lua") {
     const d = disparos[0];
     return OBR.scene.items.addItems([objeto(f.cria, grupo(), d.para, d.raio * 2, { circulo: true, camada: "DRAWING", extra: { dono: d.quem } })]);
@@ -262,7 +264,7 @@ async function depois(disparos, alvos, golpes) {
   const perguntaAntes = formula && (formula.meia || f.aliados || (formula.cura && f.forma === "proprio"));
   if (formula && !perguntaAntes) {
     // escudo de Folhas vai para quem conjura
-    await calcularDano(chave, quem, formula.temp && f.forma === "proprio" ? [quem].filter(Boolean) : golpes, disparos[0].valor);
+    await calcularDano(chave, quem, formula.temp && f.forma === "proprio" ? [quem].filter(Boolean) : golpes, disparos[0].valor, disparos[0].critico);
   }
   if (f.move && quem) {
     const p = await OBR.scene.grid.snapPosition(disparos[0].para, 1, false, true);
@@ -281,7 +283,7 @@ async function depois(disparos, alvos, golpes) {
   }
   if (f.aliados) { // o conjurador escolhe quem é aliado
     const pares = lista.map((t) => [t.id, nomeDe(t)]);
-    if (pares.length) await abrir("confirmar", { condicao: f.aplica, alvos: pares, chave, quem, calcula: !!formula, cura: true }, 90 + pares.length * 62);
+    if (pares.length) await abrir("confirmar", { condicao: f.aplica, alvos: pares, chave, quem, calcula: !!formula, cura: true, critico: disparos[0].critico }, 90 + pares.length * 62);
     return;
   }
   if (f.aplica) {
@@ -292,9 +294,8 @@ async function depois(disparos, alvos, golpes) {
     }
     for (const i of ids) await aplicarCondicao(i, f.aplica);
     if (ids.length && f.aviso) OBR.notification.show(`${nomeDe(lista[0])} ${f.aviso}`, "SUCCESS");
-    if (ids.length) return;
-    else OBR.notification.show(`${f.nome}: nenhum boneco nesse ponto`, "WARNING");
-    return;
+    if (!ids.length) return void OBR.notification.show(`${f.nome}: nenhum boneco nesse ponto`, "WARNING");
+    if (!perguntaAntes) return;
   }
   if (f.empurra) {
     const d = disparos[0];
@@ -309,7 +310,7 @@ async function depois(disparos, alvos, golpes) {
   }
   const pares = lista.map((t) => [t.id, nomeDe(t)]);
   if ((f.pergunta || perguntaAntes) && pares.length) await abrir("confirmar",
-    { condicao: f.pergunta, alvos: pares, chave, quem, calcula: !!perguntaAntes, cura: !!formula?.cura }, 90 + pares.length * 62);
+    { condicao: f.pergunta, alvos: pares, chave, quem, calcula: !!perguntaAntes, cura: !!formula?.cura, critico: disparos[0].critico }, 90 + pares.length * 62);
   if (f.purifica && lista[0]) {
     const tem = Object.keys(lista[0].metadata[M_COND] ?? {});
     if (tem.length) await abrir("purificar", { alvos: [{ id: lista[0].id, nome: nomeDe(lista[0]), tem }] }, 110 + tem.length * 48);
@@ -329,7 +330,9 @@ async function disparar() {
     await OBR.broadcast.sendMessage(CANAL,
       { chave, de, para, raio, dpi, angulo: FEITICOS[chave].angulo }, { destination: "ALL" });
   }
-  const { chave, quem } = disparos[0];
+  const { chave, quem, critico } = disparos[0];
+  pedido.critico = false; // o crítico vale para uma conjuração só
+  if (critico) OBR.notification.show(`${FEITICOS[chave].nome}: CRÍTICO! Dano dobrado`, "SUCCESS");
   if (quem && (FEITICOS[chave].custo || FEITICOS[chave].custoHP)) {
     await OBR.broadcast.sendMessage(`${ID}/custo`, { chave, quem }, { destination: "ALL" });
   }
@@ -351,7 +354,7 @@ async function registrar(m) {
   if (m.f.daLua && !m.quem) return void OBR.notification.show("Arraste a partir do boneco que criou a lua", "WARNING");
   const motivo = await falta(m.f.id, m.quem);
   if (motivo) return void OBR.notification.show(`${m.f.nome}: ${motivo}`, "WARNING");
-  const d = { valor: pedido.valor, nivel: pedido.nivel, chave: m.f.id, de: m.de, para: m.para, raio: m.raio, dpi: m.dpi, quem: m.quem };
+  const d = { critico: !!pedido.critico, valor: pedido.valor, nivel: pedido.nivel, chave: m.f.id, de: m.de, para: m.para, raio: m.raio, dpi: m.dpi, quem: m.quem };
   tiros.push(d);
   const total = pedido.quantos ?? m.f.tiros ?? 1;
   if (tiros.length >= total) return disparar();
@@ -427,7 +430,7 @@ async function preparar() {
     id: `${ID}/grimorio`,
     icons: [{ icon: arquivo("icon.svg"), label: "Magias deste boneco",
       filter: { roles: ["GM"], max: 1, every: [{ key: "layer", value: "CHARACTER" }] } }],
-    onClick: (c) => OBR.popover.open({ id: `${ID}/grimorio`, url: `${arquivo("grimorio.html")}?v=17&id=${c.items[0].id}`,
+    onClick: (c) => OBR.popover.open({ id: `${ID}/grimorio`, url: `${arquivo("grimorio.html")}?v=18&id=${c.items[0].id}`,
       width: 360, height: 560, disableClickAway: true }),
   });
   await OBR.tool.create({
@@ -456,7 +459,7 @@ async function preparar() {
   await OBR.contextMenu.create({
     id: `${ID}/ficha`,
     icons: [{ icon: arquivo("icon.svg"), label: "Ficha ❤", filter: { max: 1, every: [{ key: "layer", value: "CHARACTER" }] } }],
-    onClick: (c) => OBR.modal.open({ id: `${ID}/ficha`, url: `${arquivo("ficha.html")}?v=17&id=${c.items[0].id}`, width: 380, height: 640 }),
+    onClick: (c) => OBR.modal.open({ id: `${ID}/ficha`, url: `${arquivo("ficha.html")}?v=18&id=${c.items[0].id}`, width: 380, height: 640 }),
   });
   await OBR.contextMenu.create({
     id: `${ID}/remover`,
@@ -496,10 +499,11 @@ OBR.onReady(async () => {
     await OBR.tool.activateTool(FERRAMENTA);
     await OBR.tool.activateMode(FERRAMENTA, MODO);
     const f = FEITICOS[atual];
-    OBR.notification.show(f.forma === "proprio"
+    const aviso = pedido.critico ? "⚔ CRÍTICO armado. " : "";
+    OBR.notification.show(aviso + (f.forma === "proprio"
       ? `${f.nome}: clique no seu boneco`
       : f.emSi ? `${f.nome}: clique no seu boneco para usar em si, ou arraste dele até o alvo`
-      : `${f.nome}: segure no seu boneco, arraste até o alvo e solte`);
+      : `${f.nome}: segure no seu boneco, arraste até o alvo e solte`));
   }));
   OBR.broadcast.onMessage(`${ID}/som`, (e) => tocarEvento(e.data));
   await preparar();

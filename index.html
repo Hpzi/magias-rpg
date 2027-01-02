@@ -1,12 +1,13 @@
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="estilo.css?v=17">
+<link rel="stylesheet" href="estilo.css?v=18">
 <div id="app">Carregando…</div>
 <script type="module">
-  import { OBR, ID, ELEMENTOS, FEITICOS, ehMeu, temMagia, nomeDe } from "./comum.js?v=17";
-  import { CORES, ICONES } from "./visual.js?v=17";
-  import { ler } from "./ficha.js?v=17";
-  import { volume, tocarEvento } from "./som.js?v=17";
+  import { OBR, ID, ELEMENTOS, FEITICOS, M_GRIM, ehMeu, temMagia, nomeDe } from "./comum.js?v=18";
+  import { CORES } from "./visual.js?v=18";
+  import { temCritico } from "./regras.js?v=18";
+  import { ler } from "./ficha.js?v=18";
+  import { volume, tocarEvento } from "./som.js?v=18";
 
   const m = (v) => String(v).replace(".", ",") + " m";
   const custo = (f) => f.custoHP ? ` · ${f.custoHP} HP` : f.custo ? ` · ${f.custo} Anima` : "";
@@ -16,9 +17,13 @@
     : `alcance ${m(f.alcance)}` + (f.tiros ? ` · ${f.tiros} alvos` : "");
   const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
 
-  let mestre = false, meus = [], bonecos = [], sala = {}, eu = "", aba = -1, busca = "";
+  let mestre = false, meus = [], bonecos = [], sala = {}, eu = "", guia = "magias", busca = "";
+  let abertos = new Set();
+  try { abertos = new Set(JSON.parse(localStorage.getItem("magias-abertos")) ?? []); } catch {}
   const ficha = (t) => ler(t, sala);
   const liberada = (f) => mestre || meus.some((t) => temMagia(t, f.id));
+  const semAcento = (v) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const titulo = (v) => v.replace(/^\S+\s/, ""); // nome da seção sem o emoji
 
   async function escolher(id, extra) {
     await OBR.broadcast.sendMessage(`${ID}/escolher`, { id, ...extra }, { destination: "LOCAL" });
@@ -29,93 +34,125 @@
     app.replaceChildren(el("h1", {}, titulo), ...opcoes, el("button", { className: "grande", textContent: "← Voltar", onclick: livro }));
   }
   const opcao = (texto, fazer) => el("button", { className: "grande", textContent: texto, onclick: fazer });
+  const semEmoji = (v) => v.replace(/^[^\p{L}\d]+/u, "");
 
-  function clicar(f) {
-    if (f.opcoes) return pergunta(f.nome, f.opcoes.map(([texto, id]) => opcao(texto, () => {
-      if (!FEITICOS[id].daLua) return escolher(id);
+  function clicar(f, critico = false) {
+    const usar = (id, extra) => escolher(id, { critico, ...extra });
+    const cabeca = (t) => (critico ? `Crítico: ${t}` : t);
+    if (f.opcoes) return pergunta(cabeca(f.nome), f.opcoes.map(([texto, id]) => opcao(semEmoji(texto), () => {
+      if (!FEITICOS[id].daLua) return usar(id);
       const campo = el("input", { type: "number", min: 0, placeholder: "Dano da lua", style: "width:100%" });
       pergunta("Quanto de dano a lua causa?", [campo, opcao("Arremessar", () =>
-        Number(campo.value) > 0 ? escolher(id, { valor: Number(campo.value) }) : campo.focus())]);
+        Number(campo.value) > 0 ? usar(id, { valor: Number(campo.value) }) : campo.focus())]);
     })));
-    if (f.escolha) return pergunta(f.nome, [opcao("🎯 Um único alvo (corte massivo)", () => escolher("massivo")), opcao("⚔️ Até 5 alvos", () => escolher("multi"))]);
-    if (f.quantos) return pergunta(`${f.nome}: quantos alvos?`, Array.from({ length: f.quantos }, (_, i) =>
-      opcao(`${i + 1} alvo${i ? "s" : ""}`, () => escolher(f.id, { quantos: i + 1 }))));
+    if (f.escolha) return pergunta(cabeca(f.nome), [opcao("Um único alvo (corte massivo)", () => usar("massivo")), opcao("Até 5 alvos", () => usar("multi"))]);
+    if (f.quantos) return pergunta(cabeca(`${f.nome}: quantos alvos?`), Array.from({ length: f.quantos }, (_, i) =>
+      opcao(`${i + 1} alvo${i ? "s" : ""}`, () => usar(f.id, { quantos: i + 1 }))));
     if (f.pedeNivel) {
       const campo = el("input", { type: "number", min: 1, placeholder: "Nível de quem conjura", style: "width:100%" });
       try { campo.value = localStorage.getItem("nivel") ?? ""; } catch {}
-      return pergunta(f.nome, [campo, opcao("Conjurar", () => {
+      return pergunta(cabeca(f.nome), [campo, opcao("Conjurar", () => {
         const n = Number(campo.value);
         if (!(n > 0)) return campo.focus();
         try { localStorage.setItem("nivel", n); } catch {}
-        escolher(f.id, { nivel: n });
+        usar(f.id, { nivel: n });
       })]);
     }
-    escolher(f.id);
+    usar(f.id);
   }
 
-  function fichas() {
-    // A lista de fichas usa a mesma regra de propriedade do grimório.
-    // Isso permite abrir a ficha pelo painel mesmo quando ela ainda não tem
-    // dono gravado no objeto da ficha, mas o mestre já atribuiu o personagem.
-    const alvos = bonecos.filter((t) => mestre || ehMeu(t, eu));
-    pergunta("❤ Fichas", alvos.length
-      ? alvos.map((t) => opcao(`${ficha(t) ? "❤" : "➕"} ${nomeDe(t)}`, () => OBR.modal.open({ id: `${ID}/ficha`,
-          url: new URL(`ficha.html?v=17&id=${t.id}`, location.href).href, width: 380, height: 640 })))
-      : [el("div", { className: "vazio", textContent: "Nenhuma ficha sua nesta cena." })]);
+  // o crítico só aparece em magia que causa dano
+  const daDano = (f) => [f.id, ...(f.opcoes ?? []).map((o) => o[1]), ...(f.escolha ? ["massivo"] : [])].some(temCritico);
+
+  const abrirFicha = (t) => OBR.modal.open({ id: `${ID}/ficha`,
+    url: new URL(`ficha.html?v=18&id=${t.id}`, location.href).href, width: 380, height: 640 });
+  const abrirGrimorio = (t) => OBR.modal.open({ id: `${ID}/grimorio`,
+    url: new URL(`grimorio.html?v=18&id=${t.id}`, location.href).href, width: 360, height: 600 });
+
+  function pessoa(t) {
+    const g = t.metadata?.[M_GRIM];
+    const quantas = g?.magias?.length ?? 0;
+    const info = [mestre ? (g?.dono ? g.nomeDono || "Jogador" : "sem jogador") : null,
+      `${quantas} magia${quantas === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+    return el("div", { className: "pessoa" },
+      el("div", {}, el("b", { textContent: nomeDe(t) }), el("small", { textContent: info })),
+      ...(mestre ? [el("button", { textContent: "Magias", onclick: () => abrirGrimorio(t) })] : []),
+      el("button", { textContent: ficha(t) ? "Ficha" : mestre ? "Criar ficha" : "Ficha", onclick: () => abrirFicha(t) }));
   }
 
-  function cartas() {
-    const termo = busca.trim().toLowerCase();
-    const lista = document.getElementById("lista");
-    if (!lista) return;
-    lista.replaceChildren();
+  function linha(f) {
+    return el("div", { className: "magia" },
+      el("div", {}, el("b", { textContent: f.nome }), el("small", { textContent: resumo(f) })),
+      el("button", { className: "sim", textContent: "Usar", onclick: () => clicar(f) }),
+      ...(daDano(f) ? [el("button", { className: "critico", textContent: "Crítico", title: "20 natural: dano dobrado", onclick: () => clicar(f, true) })] : []));
+  }
+
+  function lista() {
+    const alvo = document.getElementById("lista");
+    if (!alvo) return;
+    const termo = semAcento(busca.trim());
+    alvo.replaceChildren();
+    if (mestre && guia === "bonecos") {
+      const achados = bonecos.filter((t) => semAcento(`${nomeDe(t)} ${t.metadata?.[M_GRIM]?.nomeDono ?? ""}`).includes(termo))
+        .sort((a, b) => nomeDe(a).localeCompare(nomeDe(b)));
+      alvo.append(...achados.map(pessoa));
+      if (!achados.length) alvo.append(el("div", { className: "vazio", textContent: "Nenhum personagem encontrado nesta cena." }));
+      return;
+    }
     ELEMENTOS.forEach(([nome, feiticos], i) => {
-      const visiveis = feiticos.filter((f) => !f.oculto && liberada(f) && f.nome.toLowerCase().includes(termo));
-      if (!visiveis.length || (!termo && aba >= 0 && aba !== i)) return;
-      const grade = el("div", { className: "cartas" }, ...visiveis.map((f) => el("button", { className: "carta", onclick: () => clicar(f) },
-        el("span", { className: "ico", textContent: ICONES[f.id] }), el("b", { textContent: f.nome }), el("small", { textContent: resumo(f) }))));
-      const bloco = el("div", {}, el("div", { className: "secao", textContent: nome }), grade);
+      // a busca vale pelo nome da magia ou da seção ("fogo")
+      const secaoBate = termo && semAcento(titulo(nome)).includes(termo);
+      const visiveis = feiticos.filter((f) => !f.oculto && liberada(f) && (secaoBate || semAcento(f.nome).includes(termo)));
+      if (!visiveis.length) return;
+      const aberto = !!termo || abertos.has(nome);
+      const cabeca = el("button", { className: "dobra", onclick: () => {
+        abertos.has(nome) ? abertos.delete(nome) : abertos.add(nome);
+        try { localStorage.setItem("magias-abertos", JSON.stringify([...abertos])); } catch {}
+        lista();
+      } }, el("b", { textContent: aberto ? "▾" : "▸" }), el("span", { textContent: titulo(nome) }), el("small", { textContent: visiveis.length }));
+      const bloco = el("div", {}, cabeca, ...(aberto ? [el("div", { className: "corpo" }, ...visiveis.map(linha))] : []));
       bloco.style.setProperty("--cor", CORES[i]);
-      lista.append(bloco);
+      alvo.append(bloco);
     });
-    if (!lista.children.length) lista.append(el("div", { className: "vazio",
+    if (!alvo.children.length) alvo.append(el("div", { className: "vazio",
       textContent: termo ? "Nenhuma magia com esse nome." : "O mestre ainda não liberou magias para um boneco seu." }));
   }
 
   function livro() {
     const vol = el("input", { type: "range", min: 0, max: 1, step: 0.05, value: volume() });
     vol.oninput = () => { try { localStorage.setItem("magias-volume", vol.value); } catch {} };
-    const procura = el("input", { placeholder: "🔎 Procurar magia", value: busca, style: "width:100%" });
-    procura.oninput = () => { busca = procura.value; cartas(); };
-    const abas = el("div", { className: "abas" });
-    const usaveis = ELEMENTOS.map(([nome, l], i) => [nome, i, l.some(liberada)]).filter((x) => x[2]);
-    if (aba >= 0 && !usaveis.some((x) => x[1] === aba)) aba = -1;
-    for (const [nome, i] of [["📚 Todas", -1], ...usaveis]) {
-      const b = el("button", { className: "aba" + (aba === i ? " ativa" : ""), textContent: nome.split(" ")[0], title: nome,
-        onclick: () => { aba = i; livro(); } });
-      b.style.setProperty("--cor", CORES[i] ?? "#6a55a0");
-      abas.append(b);
-    }
+    const procura = el("input", { type: "search", value: busca, style: "width:100%",
+      placeholder: guia === "bonecos" ? "Procurar personagem ou jogador" : "Procurar magia pelo nome" });
+    procura.oninput = () => { busca = procura.value; lista(); };
+    const aba = (id, texto) => el("button", { className: guia === id ? "ativa" : "", textContent: texto,
+      onclick: () => { guia = id; busca = ""; livro(); } });
     app.replaceChildren(
-      el("h1", { textContent: "📖 Livro de Magias" }),
-      el("div", { className: "sub", textContent: mestre ? "Mestre: todas as magias. Para liberar, toque num boneco e escolha “Magias deste boneco”."
-        : meus.length ? `Personagens: ${meus.map(nomeDe).join(", ")}` : "Nenhum personagem foi atribuído a você nesta cena." }),
-      el("div", { className: "volume" }, "🔊", vol, el("button", { textContent: "Testar", onclick: () => tocarEvento("teste") })),
-      el("button", { className: "grande", textContent: "❤ Fichas", onclick: fichas }),
-      procura, abas, el("div", { id: "lista" }));
-    cartas();
+      el("h1", { textContent: "Livro de Magias" }),
+      el("div", { className: "volume" }, "Som", vol, el("button", { textContent: "Testar", onclick: () => tocarEvento("teste") })),
+      ...(mestre ? [el("div", { className: "guias" }, aba("magias", "Magias"), aba("bonecos", "Personagens"))]
+        : [el("div", { id: "meus" })]),
+      procura, el("div", { id: "lista" }));
+    meusBonecos();
+    lista();
+  }
+
+  function meusBonecos() {
+    const alvo = document.getElementById("meus");
+    if (alvo) alvo.replaceChildren(...(meus.length ? meus.map(pessoa)
+      : [el("div", { className: "sub", textContent: "Nenhum personagem foi atribuído a você nesta cena." })]));
   }
 
   OBR.onReady(async () => {
     mestre = (await OBR.player.getRole()) === "GM";
     eu = await OBR.player.getId();
     sala = await OBR.room.getMetadata();
-    OBR.room.onMetadataChange((m) => { sala = m; });
-    const atualizar = (itens) => { bonecos = itens.filter((i) => i.layer === "CHARACTER"); meus = itens.filter((i) => ehMeu(i, eu)); };
-    if (await OBR.scene.isReady()) {
-      atualizar(await OBR.scene.items.getItems());
-      OBR.scene.items.onChange((itens) => { atualizar(itens); if (document.getElementById("lista")) cartas(); });
-    }
+    const redesenhar = () => { meusBonecos(); lista(); };
+    OBR.room.onMetadataChange((m) => { sala = m; redesenhar(); });
+    const atualizar = (itens) => { bonecos = itens.filter((i) => i.layer === "CHARACTER"); meus = bonecos.filter((i) => ehMeu(i, eu)); };
+    const carregar = async (pronta) => { atualizar(pronta ? await OBR.scene.items.getItems() : []); redesenhar(); };
+    OBR.scene.items.onChange((itens) => { atualizar(itens); redesenhar(); });
+    OBR.scene.onReadyChange(carregar);
+    if (await OBR.scene.isReady()) atualizar(await OBR.scene.items.getItems());
     livro();
   });
 </script>

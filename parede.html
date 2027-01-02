@@ -1,13 +1,13 @@
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="estilo.css?v=17">
+<link rel="stylesheet" href="estilo.css?v=18">
 <b id="titulo">Parede de Folhas</b>
 <div class="linha"><span>Dano recebido</span><input id="dano" type="number" min="0" value="10">
   <button id="aplicar" class="sim">Aplicar</button></div>
 <button id="remover" class="grande">Remover parede</button>
 <button id="fechar" class="grande">Fechar</button>
 <script type="module">
-  import { OBR, ID, M_PAREDE } from "./comum.js?v=17";
+  import { OBR, ID, M_PAREDE } from "./comum.js?v=18";
   const { id } = JSON.parse(new URLSearchParams(location.search).get("d"));
   const sair = () => OBR.popover.close(`${ID}/parede`);
   OBR.onReady(async () => {

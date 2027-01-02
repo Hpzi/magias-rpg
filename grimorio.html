@@ -1,14 +1,14 @@
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="estilo.css?v=17">
+<link rel="stylesheet" href="estilo.css?v=18">
 <div id="app">Carregando…</div>
 <script type="module">
-  import { OBR, ID, ELEMENTOS, M_GRIM, nomeDe } from "./comum.js?v=17";
-  import { CORES, ICONES } from "./visual.js?v=17";
-  import { ler, salvar as gravar } from "./ficha.js?v=17";
+  import { OBR, ID, ELEMENTOS, M_GRIM, nomeDe } from "./comum.js?v=18";
+  import { CORES } from "./visual.js?v=18";
+  import { ler, salvar as gravar } from "./ficha.js?v=18";
   const id = new URLSearchParams(location.search).get("id");
   const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
-  const sair = () => OBR.popover.close(`${ID}/grimorio`);
+  const sair = () => Promise.all([OBR.popover.close(`${ID}/grimorio`), OBR.modal.close(`${ID}/grimorio`)]);
 
   OBR.onReady(async () => {
     const [token] = await OBR.scene.items.getItems([id]);
@@ -23,17 +23,26 @@
     }
     dono.value = atual.dono;
     const marcadas = new Set(atual.magias);
-    const blocos = ELEMENTOS.map(([nome, feiticos], i) => {
+    const blocos = ELEMENTOS.map(([titulo, feiticos], i) => {
+      const nome = titulo.replace(/^\S+\s/, ""); // sem o emoji
+      const conta = el("small");
+      const contar = () => { conta.textContent = `${feiticos.filter((f) => marcadas.has(f.id)).length}/${feiticos.filter((f) => !f.oculto).length}`; };
       const caixas = feiticos.filter((f) => !f.oculto).map((f) => {
         const c = el("input", { type: "checkbox", checked: marcadas.has(f.id) });
-        c.onchange = () => (c.checked ? marcadas.add(f.id) : marcadas.delete(f.id));
-        return el("label", { className: "item" }, c, `${ICONES[f.id]} ${f.nome}`);
+        c.onchange = () => { c.checked ? marcadas.add(f.id) : marcadas.delete(f.id); contar(); };
+        return el("label", { className: "item" }, c, f.nome);
       });
-      const todas = el("button", { textContent: "todas", onclick: () => {
+      const todas = el("button", { textContent: "Marcar todas", onclick: () => {
         const ligar = caixas.some((l) => !l.firstChild.checked);
         for (const l of caixas) { l.firstChild.checked = ligar; l.firstChild.onchange(); }
       } });
-      const bloco = el("div", {}, el("div", { className: "secao linha" }, el("span", { textContent: nome }), todas), ...caixas);
+      const corpo = el("div", { className: "corpo", hidden: true }, todas, ...caixas);
+      const seta = el("b", { textContent: "▸" });
+      const cabeca = el("button", { className: "dobra", onclick: () => {
+        corpo.hidden = !corpo.hidden; seta.textContent = corpo.hidden ? "▸" : "▾";
+      } }, seta, el("span", { textContent: nome }), conta);
+      contar();
+      const bloco = el("div", {}, cabeca, corpo);
       bloco.style.setProperty("--cor", CORES[i]);
       return bloco;
     });

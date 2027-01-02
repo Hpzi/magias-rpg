@@ -1,5 +1,5 @@
 // Sons sintetizados na hora (WebAudio): não precisa de arquivos.
-import { FEITICOS } from "./comum.js?v=17";
+import { FEITICOS } from "./comum.js?v=18";
 
 let ctx, saida, direto, ruidoBuf;
 // Gravações: um arquivo "som-<magia>.mp3" na pasta da extensão substitui o som criado.
@@ -9,30 +9,31 @@ const GRUPOS = {
   fogo: "bolinha chamas",
   chama: "fatuo",
   explosao: "rocha canhao soco trovejante",
-  impacto: "carmesim luaexplode terremoto",
+  impacto: "carmesim luaexplode terremoto flechanatureza",
   terra: "esmagar montanha",
   raio: "descarga onda graoraio",
   agua: "chicote explagua laminabolhas",
-  aguacura: "aguacura bolhacura bolhacura1 protetora bencao revitalizante",
+  aguacura: "aguacura bolhacura bolhacura1 protetora bencao revitalizante flechaagua",
   cura: "luzcura circulo grandecura purificar crisantemos fruto",
-  vento: "corte",
+  vento: "corte flechavento",
   corte: "multi massivo libertador dilacerante folha devorar slash lute perfumada",
   metal: "garra pele afiar dispersar",
   correntes: "correntes",
-  luz: "feixe estrela girassol",
-  sombra: "bolasombra absorcao purosangue raizes",
+  luz: "feixe estrela girassol flechaluz",
+  sombra: "bolasombra absorcao purosangue raizes flechasombra",
   lua: "luanova",
-  veneno: "acido gosma ondaveneno",
+  veneno: "acido gosma ondaveneno flechaacido",
   folhas: "parede escudofolhas cipo campoespinhos espinhos arvoremae",
   chuva: "chuvalaminas",
 };
 // em que ponto da animação (0 a 1) o som do impacto deve entrar
-const ATRASO = { trovejante: 0.38, carmesim: 0.4, luaexplode: 0.4, esmagar: 0.32, rocha: 0.45 };
+const ATRASO = { trovejante: 0.38, carmesim: 0.4, luaexplode: 0.4, esmagar: 0.32, rocha: 0.45,
+  flechaacido: 0.4, flechasombra: 0.4, flechaluz: 0.4, flechavento: 0.4, flechaagua: 0.4, flechanatureza: 0.5 };
 const grupoDe = (id) => Object.keys(GRUPOS).find((g) => GRUPOS[g].split(" ").includes(id));
 const arquivos = new Map();
 async function gravacao(chave) {
   if (!arquivos.has(chave)) {
-    arquivos.set(chave, fetch(new URL(`som-${chave}.mp3?v=17`, import.meta.url))
+    arquivos.set(chave, fetch(new URL(`som-${chave}.mp3?v=18`, import.meta.url))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
       .then((b) => ctx.decodeAudioData(b))
       .catch(() => null));
@@ -222,6 +223,13 @@ const MAGIAS = {
   fruto: ["plantas", (t, d) => { madeira(t, d * 0.25); tom(t + d * 0.38, d * 0.18, 900, 300, 0.1, "triangle"); sinos(t + d * 0.57, [523, 659, 784, 1047, 1319], 0.08, 1.5); madeira(t + d * 0.75, d * 0.2); }],
   excalibur: ["escuridao", (t, d) => { sombrio(t, d, 0.35); grito(t, d * 0.32); explosao(t + d * 0.3, 1.5); trovao(t + d * 0.31); chiado(t + d * 0.3, d * 0.6, 1800, 300, 0.7, "lowpass", 3, 0.03); raio(t + d * 0.35, d * 0.4, 0.3); }],
   slash: ["escuridao", (t, d) => { sombrio(t, d * 0.8, 0.22); assobio(t, d * 0.75, 200, 2200, 0.6); corte(t + d * 0.08); corte(t + d * 0.7); explosao(t + d * 0.72, 0.5); }],
+  flechaacido: ["veneno", (t, d) => { assobio(t + d * 0.16, d * 0.28, 900, 3500); chiado(t + d * 0.44, 0.6, 2500, 900, 0.45, "bandpass", 1.5); bolhas(t + d * 0.46, d * 0.3); }],
+  flechasombra: ["escuridao", (t, d) => { assobio(t + d * 0.16, d * 0.28, 300, 1500); sombrio(t + d * 0.44, d * 0.5, 0.25); explosao(t + d * 0.44, 0.45); }],
+  flechaluz: ["luz", (t, d) => { assobio(t + d * 0.16, d * 0.28, 2000, 6000); sinos(t + d * 0.44, [1047, 1319, 1568], 0.03, 1, 0.12); explosao(t + d * 0.44, 0.35); }],
+  flechavento: ["vento", (t, d) => { assobio(t + d * 0.16, d * 0.28, 600, 3000, 0.45); assobio(t + d * 0.44, d * 0.5, 1600, 250, 0.5); }],
+  flechaagua: ["agua", (t, d) => { assobio(t + d * 0.16, d * 0.28, 500, 2500); splash(t + d * 0.44); sinos(t + d * 0.55, [784, 988, 1175], 0.08, 0.9, 0.08); }],
+  flechanatureza: ["natureza", (t, d) => { sinos(t, [262, 330, 392, 523, 659], d * 0.055, 0.8, 0.07); assobio(t, d * 0.3, 200, 2000, 0.3); assobio(t + d * 0.3, d * 0.22, 900, 4000, 0.5);
+    explosao(t + d * 0.52, 1.1); madeira(t + d * 0.52, d * 0.2); sinos(t + d * 0.54, [523, 659, 784, 1047, 1319], 0.07, 1.6, 0.11); }],
   arvoremae: ["plantas", (t, d) => { terra(t, 1.4); madeira(t + d * 0.15, d * 0.7); sombrio(t, d, 0.22); terra(t + d * 0.65, 0.8); }],
 };
 

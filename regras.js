@@ -29,6 +29,11 @@ export const FORMULAS = {
   grandecura: { m: 3, cura: true },
   fruto:      { fixo: 200, cura: true },
   absorcao:   { m: 1, temp: true },
+  // Plantas Sombrias
+  raizes:     { m: 1, mais: 2 },
+  girassol:   { m: 2, meia: true },
+  slash:      { f: 1, mais: 20 },
+  excalibur:  { m: 1, f: 0.5, mais: 20, meia: true },
   // Arsenal de Lumine
   libertador: { f: 1 },
   trovejante: { f: 1, mais: 10 },
@@ -52,19 +57,31 @@ export const FORMULAS = {
   devorar:    { f: 1, mais: -20, rouba: 1 },
   carmesim:   { f: 2, meia: true, empurra: 2 },
   luaexplode: { manual: true },
+  // Arquearia do Jony
+  flechaacido:    { f: 1 },
+  flechasombra:   { f: 1 },
+  flechaluz:      { f: 1 },
+  flechavento:    { f: 0.5 },
+  flechaagua:     { f: 0.5, cura: true },
+  flechanatureza: { f: 3 },
 };
 
 // atacante: valores calculados do conjurador; defesa: Defesa do alvo (null = sem ficha)
-export function resultado(chave, atacante, falhou, defesa, valor = 0) {
+export function resultado(chave, atacante, falhou, defesa, valor = 0, critico = false) {
   const r = FORMULAS[chave];
   const usaForca = r.maior && atacante.forca > atacante.magia;
-  const usaMagia = !r.f && (r.m || (r.maior && !usaForca));
+  const usaMagia = r.m || (r.maior && !usaForca); // bônus de magia se a fórmula usa Magia
   let v = r.manual ? valor : r.maior ? Math.max(atacante.magia, atacante.forca)
     : (r.fixo ?? 0) + Math.floor((r.m ?? 0) * atacante.magia) + Math.floor((r.f ?? 0) * atacante.forca) + (r.mais ?? 0);
+  // magias de valor fixo não usam atributos: a Corrupção é descontada direto do resultado
+  if (!r.manual && !r.m && !r.f && !r.maior) v -= atacante.corrupcao ?? 0;
   if (r.cura || r.temp) return Math.max(0, v);
   if (!r.manual) v += usaMagia ? atacante.danoMagia : atacante.dano; // bônus das condições
   if (r.meia && !falhou) v = Math.floor(v / 2);
+  if (critico) v = Math.max(0, v) * 2; // 20 natural: dobra antes da Defesa
   if (!r.ignora && defesa !== null) v -= defesa;
   return Math.max(0, v);
 }
 export const precisaFicha = (chave) => !!(FORMULAS[chave].m || FORMULAS[chave].f || FORMULAS[chave].maior);
+
+export const temCritico = (chave) => !!FORMULAS[chave] && !FORMULAS[chave].cura && !FORMULAS[chave].temp;

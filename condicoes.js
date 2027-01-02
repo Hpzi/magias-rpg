@@ -1,9 +1,9 @@
 // Desenha, em cada jogador, os visuais das condições e das paredes de folhas.
-import { OBR, buildEffect, CONDICOES, M_COND, M_PAREDE, M_OBJ, nomeDe } from "./comum.js?v=17";
-import { desenho } from "./arte.js?v=17";
-import { tocarEvento } from "./som.js?v=17";
-import { AURAS } from "./shaders.js?v=17";
-import { uniformes } from "./efeitos.js?v=17";
+import { OBR, buildEffect, CONDICOES, pilhaDe, M_COND, M_PAREDE, M_OBJ, nomeDe } from "./comum.js?v=18";
+import { desenho } from "./arte.js?v=18";
+import { tocarEvento } from "./som.js?v=18";
+import { AURAS } from "./shaders.js?v=18";
+import { uniformes } from "./efeitos.js?v=18";
 
 const ativos = new Map(); // "idDoItem|tipo" -> visual local
 let tokens = [];
@@ -31,17 +31,26 @@ async function sincronizar(itens) {
     const obj = i.metadata?.[M_OBJ];
     if (obj && AURAS[obj.tipo] && obj.tipo !== "fruto") {
       quer.set(`${i.id}|aura`, { item: i, tipo: obj.tipo, lado: i.width, x, y, camada: "DRAWING" });
+      if (obj.tipo === "tornado") [[1.15, 0, 55], [0.68, 60, 130]].forEach(([k, giro0, gira], n) =>
+        quer.set(`${i.id}|vento${n}`, { item: i, arte: "redemoinho", largura: (i.width / dpi) * k, x, y, camada: "PROP", giro0, gira }));
     } else if (obj) {
-      const largura = { raiz: 1.15, espinhos: (i.width ?? dpi) / dpi, arvore: 3.6, fruto: 0.75 }[obj.tipo];
+      const largura = { espinhal: ((i.width ?? dpi) / dpi) * 1.08, raiz: 1.15, espinhos: (i.width ?? dpi) / dpi, arvore: 3.6, fruto: 0.75 }[obj.tipo];
       if (obj.tipo === "fruto") {
         quer.set(`${i.id}|aura`, { item: i, tipo: "fruto", lado: dpi, x, y, camada: "PROP" });
       }
       quer.set(`${i.id}|obj`, { item: i, arte: obj.tipo, largura, x, y: obj.tipo === "arvore" ? y + dpi * 0.7 : y,
-        camada: obj.tipo === "espinhos" ? "DRAWING" : "PROP" });
+        camada: obj.tipo === "espinhos" || obj.tipo === "espinhal" ? "DRAWING" : "PROP" });
     }
+    const conds = Object.keys(i.metadata?.[M_COND] ?? {});
+    if (!conds.length) continue;
     const lado = medidas(i, dpi);
-    for (const c of Object.keys(i.metadata?.[M_COND] ?? {})) {
-      if (AURAS[c]) quer.set(`${i.id}|${c}`, { item: i, tipo: c, lado, x, y });
+    let meio = { x, y };
+    if (i.layer === "CHARACTER") { // o centro do desenho, mesmo com âncora deslocada
+      try { meio = (await OBR.scene.items.getItemBounds([i.id])).center; } catch {}
+    }
+    for (const c of conds) {
+      const tipo = CONDICOES[c]?.pilha ? `${c}${pilhaDe(i, c)}` : c;
+      if (AURAS[tipo]) quer.set(`${i.id}|${c}`, { item: i, tipo, lado, x: meio.x, y: meio.y });
     }
   }
 
@@ -69,10 +78,10 @@ async function sincronizar(itens) {
       item = buildEffect().effectType("STANDALONE").width(tamanho).height(tamanho)
         .sksl(AURAS[v.tipo]).uniforms(uniformes({ t: 0, ...coords }));
     }
-    item = item.position(pos).attachedTo(v.item.id).layer(v.camada ?? "ATTACHMENT")
+    item = item.position(pos).attachedTo(v.item.id).disableAttachmentBehavior(["SCALE", "ROTATION"]).layer(v.camada ?? "ATTACHMENT")
       .disableHit(true).locked(true).visible(v.item.visible).build();
     criar.push(item);
-    ativos.set(k, { id: item.id, coords, assinatura: assina(v) });
+    ativos.set(k, { id: item.id, coords, assinatura: assina(v), gira: v.gira, giro0: v.giro0 });
   }
   if (criar.length) await OBR.scene.local.addItems(criar);
   if (mover.size) {
@@ -89,7 +98,8 @@ function avisarNovidades(itens) {
   const agora = new Map();
   for (const i of itens) {
     for (const [c, desde] of Object.entries(i.metadata?.[M_COND] ?? {})) {
-      agora.set(`${i.id}|${c}|${desde}`, `${nomeDe(i)}: ${CONDICOES[c]?.texto ?? c}`);
+      const vezes = pilhaDe(i, c);
+      agora.set(`${i.id}|${c}|${desde}`, `${nomeDe(i)}: ${CONDICOES[c]?.texto ?? c}${vezes > 1 ? ` ×${vezes}` : ""}`);
     }
   }
   if (conhecidas) {
@@ -110,6 +120,13 @@ async function animarAuras() {
     const porId = new Map([...ativos.values()].filter((v) => v.coords).map((v) => [v.id, v.coords]));
     await OBR.scene.local.updateItems([...porId.keys()], (l) => {
       for (const e of l) if (porId.has(e.id)) e.uniforms = uniformes({ t, ...porId.get(e.id) });
+    }).catch(() => {});
+  }
+  const giram = new Map([...ativos.values()].filter((v) => v.gira).map((v) => [v.id, v]));
+  if (giram.size) {
+    const s = Date.now() / 1000;
+    await OBR.scene.local.updateItems([...giram.keys()], (l) => {
+      for (const i of l) { const v = giram.get(i.id); if (v) i.rotation = (v.giro0 + s * v.gira) % 360; }
     }).catch(() => {});
   }
   setTimeout(animarAuras, 50);

@@ -97,7 +97,7 @@ export const ELEMENTOS = [
   ["🌳 Natureza Selvagem", [
     { id: "perfumada", nome: "Espada Perfumada", forma: "cone", alcance: 2.25, angulo: 110, rotulo: "3 blocos à frente", pergunta: "atordoado", ms: 2000 },
     { id: "escudofolhas", nome: "Escudo de Folhas", forma: "proprio", raio: 0.75, custo: 20, ms: 2000 },
-    { id: "campoespinhos", nome: "Campo de Espinhos Selvagens", forma: "proprio", raio: 4.5, custo: 30, cria: "espinhos", ms: 2200 },
+    { id: "campoespinhos", nome: "Campo de Espinhos Selvagens", forma: "proprio", raio: 4.5, custo: 30, cria: "espinhal", ms: 2200 },
     { id: "cipo", nome: "Chicote de Cipó", forma: "cone", alcance: 6, angulo: 53, custo: 20, ms: 1900 },
     { id: "crisantemos", nome: "Cura dos Crisântemos Brancos", forma: "proprio", raio: 4.5, custo: 50, aliados: true, ms: 3200 },
   ]],
@@ -131,6 +131,14 @@ export const ELEMENTOS = [
       opcoes: [["🌕 Criar a lua", "luanova"], ["💥 Arremessar e explodir a lua", "luaexplode"]], ms: 2200 },
     { id: "luaexplode", de: "luanova", oculto: true, nome: "Explodir a Lua", forma: "alvo", alcance: 12, raio: 0.75, daLua: true, ms: 2600 },
   ]],
+  ["🏹 Arquearia do Jony", [
+    { id: "flechaacido", nome: "Flecha de Ácido", forma: "alvo", alcance: 18, raio: 0.75, pergunta: "envenenado", ms: 1700 },
+    { id: "flechasombra", nome: "Flecha de Escuridão", forma: "alvo", alcance: 18, raio: 0.75, pergunta: "cego", ms: 1700 },
+    { id: "flechaluz", nome: "Flecha de Luz", forma: "alvo", alcance: 18, raio: 0.75, pergunta: "ofuscado", ms: 1700 },
+    { id: "flechavento", nome: "Flecha de Vento", forma: "area", alcance: 18, raio: 2.25, ms: 2000 },
+    { id: "flechaagua", nome: "Flecha de Água", forma: "alvo", alcance: 18, raio: 0.75, emSi: true, ms: 1900 },
+    { id: "flechanatureza", nome: "Flecha da Natureza", forma: "alvo", alcance: 18, raio: 0.9, ms: 4200 },
+  ]],
 ];
 export const FEITICOS = Object.fromEntries(ELEMENTOS.flatMap(([, l]) => l).map((f) => [f.id, f]));
 
@@ -162,6 +170,9 @@ export const CONDICOES = {
   brisa:       { texto: "🍃 Brisa Fortificante", lembrete: "Brisa Fortificante: magia e defesa +10" },
   lamina:      { texto: "🗡️ Lâmina Dispersa", lembrete: "Lâmina Dispersa: defesa +20" },
   alquebrado:  { texto: "🪨 Alquebrado", pergunta: "ficou alquebrado?", lembrete: "está Alquebrado: acerto -1 e dano de magia -20" },
+  cego:        { texto: "🕶️ Cegueira", pergunta: "ficou cego?", lembrete: "está CEGO" },
+  ofuscado:    { texto: "🔆 Ofuscado", pergunta: "foi ofuscado?", pilha: 3,
+    lembrete: (t) => `está ofuscado: acerto -${t.metadata[M_PILHA]?.ofuscado ?? 1}` },
   sombra:      { texto: "🌑 Manto de Sombras", lembrete: "recebeu vida temporária igual à Magia" },
 };
 
@@ -191,9 +202,16 @@ export const temMagia = (token, id) => {
 
 export const nomeDe = (t) => t.text?.plainText || t.name || "Alvo";
 
+export const M_PILHA = `${ID}/pilha`;   // token: { condição: quantas vezes acumulou }
+export const pilhaDe = (t, chave) => (chave in (t.metadata?.[M_COND] ?? {}) ? t.metadata[M_PILHA]?.[chave] ?? 1 : 0);
+
 export async function aplicarCondicao(tokenId, chave) {
   await OBR.scene.items.updateItems([tokenId], (itens) => {
-    for (const i of itens) i.metadata[M_COND] = { ...(i.metadata[M_COND] ?? {}), [chave]: Date.now() };
+    for (const i of itens) {
+      const max = CONDICOES[chave]?.pilha;
+      if (max) i.metadata[M_PILHA] = { ...(i.metadata[M_PILHA] ?? {}), [chave]: Math.min(max, pilhaDe(i, chave) + 1) };
+      i.metadata[M_COND] = { ...(i.metadata[M_COND] ?? {}), [chave]: Date.now() };
+    }
   });
 }
 
@@ -203,6 +221,9 @@ export async function removerCondicoes(tokenIds, chave) {
       const c = { ...(i.metadata[M_COND] ?? {}) };
       if (chave) delete c[chave]; else for (const k of Object.keys(c)) delete c[k];
       i.metadata[M_COND] = c;
+      const p = { ...(i.metadata[M_PILHA] ?? {}) };
+      for (const k of Object.keys(p)) if (!(k in c)) delete p[k];
+      i.metadata[M_PILHA] = p;
     }
   });
 }

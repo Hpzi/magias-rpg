@@ -1,7 +1,7 @@
 // Barras de HP, Anima e Vida Temporária e o escudo de Defesa, desenhados em cada jogador.
-import { OBR, buildShape, buildText } from "./comum.js?v=17";
-import { desenho } from "./arte.js?v=17";
-import { ler, calcular } from "./ficha.js?v=17";
+import { OBR, buildShape, buildText } from "./comum.js?v=18";
+import { desenho } from "./arte.js?v=18";
+import { ler, calcular } from "./ficha.js?v=18";
 
 const ativos = new Map(); // id do boneco -> { ids, assinatura }
 let fila = Promise.resolve();

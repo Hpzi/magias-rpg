@@ -21,3 +21,15 @@ input, select { font: inherit; color: inherit; background: #0f0c16; border: 1px 
 .volume { display: flex; align-items: center; gap: 8px; margin-bottom: 8px } .volume input { flex: 1; padding: 0 }
 .vazio { text-align: center; opacity: .75; margin: 30px 10px }
 label.item { display: flex; gap: 8px; align-items: center; padding: 5px 2px }
+.dobra { display: flex; align-items: center; gap: 8px; width: 100%; margin: 6px 0 0; text-align: left; font: 700 14px Georgia, serif;
+  border-left: 5px solid var(--cor); background: linear-gradient(90deg, color-mix(in srgb, var(--cor) 35%, #221b33), #221b33 75%) }
+.dobra span { flex: 1 } .dobra small { font: 12px system-ui, sans-serif; opacity: .7 }
+.corpo { margin: 2px 0 8px 5px; padding-left: 8px; border-left: 2px solid var(--cor) }
+.magia { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid #ffffff14 }
+.magia > div { flex: 1; min-width: 0 } .magia b { display: block; font-size: 13px; line-height: 1.25 } .magia small { font-size: 11px; opacity: .7 }
+.magia button, .pessoa button { padding: 7px 10px; font-size: 12px; flex: none }
+.critico { border-color: #f1d58a88; color: #ffe39a }
+.guias { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 }
+.guias button.ativa { background: #6a55a0; border-color: #fff8 }
+.pessoa { display: flex; align-items: center; gap: 6px; padding: 7px 0; border-bottom: 1px solid #ffffff14 }
+.pessoa > div { flex: 1; min-width: 0 } .pessoa b { display: block } .pessoa small { font-size: 11px; opacity: .7 }

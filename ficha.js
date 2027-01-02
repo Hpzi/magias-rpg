@@ -1,5 +1,5 @@
 // Fichas: dados, onde ficam salvas e as contas.
-import { OBR, ID, M_COND, M_NIVEL, M_GRIM } from "./comum.js?v=17";
+import { OBR, ID, M_COND, M_NIVEL, M_GRIM, pilhaDe } from "./comum.js?v=18";
 
 export const M_FICHA = `${ID}/ficha`;          // token: a própria ficha (NPC) ou { ref } (ficha de jogador)
 export const SALA = `${ID}/fichas/`;           // sala: uma chave por ficha de jogador
@@ -16,6 +16,7 @@ export const EFEITOS_COND = {
   brisa:     { magia: 10, defesa: 10 },
   lamina:    { defesa: 20 },
   alquebrado:{ acerto: -1, danoMagia: -20 },
+  ofuscado:  { acerto: -1 }, // multiplica pelas vezes acumuladas
 };
 
 export const nova = (nome) => ({ nome, dono: "", nomeDono: "", forca: 0, magia: 0, velocidade: 0, defesa: 0,
@@ -24,13 +25,16 @@ export const nova = (nome) => ({ nome, dono: "", nomeDono: "", forca: 0, magia: 
 
 export function calcular(f, token) {
   const soma = { forca: 0, magia: 0, velocidade: 0, defesa: 0, acerto: 0, dano: 0, danoMagia: 0 };
+  let corrupcao = 0;
   for (const c of Object.keys(token?.metadata?.[M_COND] ?? {})) {
     let e = EFEITOS_COND[c];
     if (c === "corrupcao") {
       const n = Math.floor((token.metadata[M_NIVEL] ?? 0) / 2);
       e = { forca: -n, magia: -n, velocidade: -n, defesa: -n };
+      corrupcao = n;
     }
-    for (const [k, v] of Object.entries(e ?? {})) soma[k] += v;
+    const vezes = c === "ofuscado" ? pilhaDe(token, c) : 1;
+    for (const [k, v] of Object.entries(e ?? {})) soma[k] += v * vezes;
   }
   const b = f.bonus ?? {};
   const total = (k, base) => Math.max(0, base + (b[k] ?? 0) + soma[k]);
@@ -38,7 +42,7 @@ export function calcular(f, token) {
   return {
     forca: total("forca", f.forca * 2), magia: total("magia", f.magia * 2),
     velocidade: total("velocidade", f.velocidade), defesa: total("defesa", f.defesa),
-    acerto: soma.acerto, dano: soma.dano, danoMagia: soma.dano + soma.danoMagia,
+    corrupcao, acerto: soma.acerto, dano: soma.dano, danoMagia: soma.dano + soma.danoMagia,
     maxVida, maxAnima,
     vida: Math.min(f.vida ?? maxVida, maxVida), animaAtual: Math.min(f.animaAtual ?? maxAnima, maxAnima),
   };

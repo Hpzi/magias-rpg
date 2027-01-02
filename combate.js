@@ -1,11 +1,11 @@
 // O aparelho do mestre faz as contas e grava nas fichas; todos veem o número subir.
-import { OBR, ID, FEITICOS, buildText, nomeDe } from "./comum.js?v=17";
-import * as F from "./ficha.js?v=17";
-import { FORMULAS, resultado, precisaFicha } from "./regras.js?v=17";
+import { OBR, ID, FEITICOS, buildText, nomeDe } from "./comum.js?v=18";
+import * as F from "./ficha.js?v=18";
+import { FORMULAS, resultado, precisaFicha } from "./regras.js?v=18";
 
 let fila = Promise.resolve();
 
-async function resolver({ chave, quem, alvos, valor }) {
+async function resolver({ chave, quem, alvos, valor, critico }) {
   if ((await OBR.player.getRole()) !== "GM" || !FORMULAS[chave]) return;
   const cura = FORMULAS[chave].cura;
   const [conjurador] = quem ? await OBR.scene.items.getItems([quem]) : [];
@@ -21,7 +21,7 @@ async function resolver({ chave, quem, alvos, valor }) {
     if (!token) continue;
     const alvo = F.ler(token, await OBR.room.getMetadata());
     const c = alvo && F.calcular(alvo, token);
-    const v = resultado(chave, atacante, falhou, c ? c.defesa : null, valor);
+    const v = resultado(chave, atacante, falhou, c ? c.defesa : null, valor, critico);
     if (alvo) {
       const novo = structuredClone(alvo);
       if (cura) novo.vida = Math.min(c.maxVida, c.vida + v);
@@ -41,7 +41,7 @@ async function resolver({ chave, quem, alvos, valor }) {
     await F.salvar(quem, { ...eu, vida: Math.min(c.maxVida, c.vida + roubado) });
     await OBR.broadcast.sendMessage(`${ID}/numero`, { id: quem, texto: `+${roubado}`, cura: true }, { destination: "ALL" });
   }
-  if (linhas.length) OBR.notification.show(`${FEITICOS[chave].nome}: ${linhas.join(" • ")}`, "INFO");
+  if (linhas.length) OBR.notification.show(`${FEITICOS[chave].nome}${critico && !cura && !FORMULAS[chave].temp ? " (CRÍTICO)" : ""}: ${linhas.join(" • ")}`, "INFO");
 }
 
 async function empurrar(id, origem, blocos) {

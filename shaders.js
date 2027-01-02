@@ -1581,3 +1581,296 @@ Object.assign(AURAS, {
     o = over(o, mix(float3(0.45, 0.0, 0.03), float3(0.9, 0.18, 0.15), sat(0.5 - (w.x + w.y) + (fbm(w * 5.0) - 0.5))), fill(lua));
   `),
 });
+
+// ---------- brilhos das magias com arte pintada ----------
+const CIRCULO = (cor, quando) => `
+  {
+    float k = ss(0.0, ${quando}, t);
+    float some = 1.0 - ss(0.82, 1.0, t);
+    o = luz(o, ${V(cor)}, glow(abs(d - r * k), 5.0) * some);
+    o = luz(o, float3(1.0), glow(abs(d - r * k), 30.0) * some * 0.7);
+  }
+`;
+const PONTOS = (cor, n, sobe) => `
+  for (int i = 0; i < ${n}; i++) {
+    float j = float(i);
+    float ph = fract(t * 1.3 + h(j + 1.0));
+    float2 pos = float2(cos(h(j) * 6.2832), sin(h(j) * 6.2832)) * sqrt(h(j + 5.0)) * r;
+    pos.y -= ph * ${sobe};
+    float vis = ss(0.15, 0.4, t) * (1.0 - ss(0.85, 1.0, t)) * sin(ph * 3.14159);
+    o = luz(o, ${V(cor)}, estrela(w - pos, 0.2) * vis);
+  }
+`;
+const IMPACTO = (cor, quando, alcance) => `
+  if (t >= ${quando}) {
+    float k = (t - ${quando}) / (1.0 - ${quando});
+    float some = 1.0 - ss(0.35, 0.9, k);
+    o = luz(o, ${V(cor)}, glow(abs(d - ${alcance} * ss(0.0, 0.45, k)), 7.0) * some);
+    o = luz(o, float3(1.0), glow(d, 3.0) * (1.0 - ss(0.0, 0.18, k)));
+    for (int i = 0; i < 20; i++) {
+      float j = float(i);
+      float2 pos = float2(cos(h(j) * 6.2832), sin(h(j) * 6.2832)) * (0.3 + h(j + 3.0)) * ${alcance} * ss(0.0, 0.6, k);
+      pos.y += k * k * 0.5;
+      o = over(o, ${V(cor)}, fill(length(w - pos) - 0.06) * some);
+    }
+  }
+`;
+Object.assign(EFEITOS, {
+  crisantemos: MAIN(CIRCULO([0.6, 1.0, 0.7], "0.45") + PONTOS([0.9, 1.0, 0.85], 34, "1.1") + `
+    for (int i = 0; i < 30; i++) { // pétalas soltas no ar
+      float j = float(i);
+      float ph = fract(t * 0.9 + h(j));
+      float g = h(j + 4.0) * 6.2832 + t * 3.0;
+      float2 pos = float2(cos(g), sin(g)) * r * (0.25 + h(j + 7.0) * 0.75);
+      pos.y -= ph * 0.8;
+      float pet = fill(length(rot(w - pos, g * 2.0 + ph * 6.0) * float2(1.0, 2.4)) - 0.13);
+      o = over(o, float3(0.98, 0.97, 0.92), pet * ss(0.3, 0.5, t) * (1.0 - ss(0.82, 1.0, t)));
+    }
+  `),
+  campoespinhos: MAIN(CIRCULO([0.45, 0.9, 0.2], "0.5") + PONTOS([0.6, 1.0, 0.3], 20, "0.8")),
+  cipo: MAIN(`
+    for (int i = 0; i < 24; i++) {
+      float j = float(i);
+      float k = sat((t - 0.2 - h(j) * 0.3) / 0.45);
+      float g = atan(dir.y, dir.x) + (h(j + 2.0) - 0.5) * q * 2.4;
+      float2 pos = a + float2(cos(g), sin(g)) * len * (0.45 + h(j + 5.0) * 0.6 + k * 0.15);
+      pos.y += k * k * 0.5;
+      float folha = fill(length(rot(p - pos, g + k * 7.0) * float2(1.0, 2.2)) - 0.12);
+      o = over(o, float3(0.35, 0.65, 0.15), folha * step(0.001, k) * (1.0 - ss(0.6, 1.0, k)));
+      o = luz(o, float3(0.8, 1.0, 0.5), estrela(p - pos, 0.18) * step(0.001, k) * (1.0 - k));
+    }
+  `),
+  libertador: MAIN(`
+    float k = sat(t / 0.7);
+    float2 c = a + dir * 0.9;
+    o = luz(o, float3(0.2, 0.45, 1.0), glow(abs(length(p - c) - 0.9), 6.0) * sin(k * 3.14159) * 0.6);
+    for (int i = 0; i < 26; i++) {
+      float j = float(i);
+      float g = atan(dir.y, dir.x) + (h(j) - 0.5) * 3.2;
+      float2 pos = c + float2(cos(g), sin(g)) * (0.4 + k * (0.5 + h(j + 4.0)));
+      pos.y += k * k * 0.7;
+      float pet = fill(length(rot(p - pos, g * 2.0 + k * (3.0 + j)) * float2(1.0, 2.1)) - 0.11);
+      o = over(o, mix(float3(0.15, 0.35, 0.95), float3(0.55, 0.75, 1.0), h(j + 7.0)), pet * ss(0.15, 0.35, t) * (1.0 - ss(0.7, 1.0, t)));
+      o = luz(o, float3(0.6, 0.8, 1.0), estrela(p - pos - dir * 0.25, 0.16) * sin(k * 3.14159) * step(0.6, h(j + 9.0)));
+    }
+  `),
+  torpedo: MAIN(`
+    float ponta = ss(0.04, 0.55, t) * len;
+    float some = 1.0 - ss(0.6, 1.0, t);
+    o = luz(o, float3(0.55, 0.95, 0.9), step(0.0, s) * step(s, ponta) * glow(abs(n) - 0.12, 5.0) * some * 0.5);
+    for (int i = 0; i < 30; i++) {
+      float j = float(i);
+      float2 pos = a + dir * h(j) * len + nor * (h(j + 2.0) - 0.5) * (0.5 + t * 1.6);
+      o = luz(o, float3(0.85, 1.0, 0.95), estrela(p - pos, 0.18) * step(h(j) * len, ponta) * some);
+    }
+  ` + IMPACTO([0.6, 0.95, 0.9], "0.55", "1.4")),
+  ventoetereo: MAIN(IMPACTO([0.6, 0.95, 0.9], "0.45", "1.3")),
+  tornado: MAIN(`
+    float k = ss(0.0, 0.4, t);
+    o = over(o, float3(0.5, 0.65, 0.68), step(d, r) * 0.18 * k);
+    o = over(o, float3(0.15, 0.2, 0.24), glow(d - 0.15, 4.0) * 0.6 * k);
+    for (int i = 0; i < 24; i++) {
+      float j = float(i);
+      float g = h(j) * 6.2832 + t * (9.0 + h(j + 2.0) * 8.0);
+      float2 pos = float2(cos(g), sin(g)) * r * (0.2 + h(j + 5.0) * 0.9);
+      o = over(o, mix(float3(0.75, 0.7, 0.55), float3(0.4, 0.65, 0.3), step(0.6, h(j + 8.0))), fill(length(rot(w - pos, g) * float2(2.0, 1.0)) - 0.1) * k);
+    }
+  `),
+  esmagar: MAIN(`
+    o = over(o, float3(0.0), sat(1.0 - length(w * float2(1.0, 1.7)) / 1.0) * ss(0.0, 0.32, t) * 0.5 * (1.0 - ss(0.75, 1.0, t)));
+    if (t >= 0.32) { o = over(o, float3(0.1, 0.07, 0.05), glow(abs(sin(ang * 4.0 + fbm(w * 5.0) * 4.0)) * d, 20.0) * step(d, 1.5) * (1.0 - ss(0.75, 1.0, t))); }
+  ` + IMPACTO([0.75, 0.6, 0.4], "0.32", "1.8")),
+  montanha: MAIN(`
+    for (int i = 0; i < 11; i++) {
+      float j = float(i);
+      float g = j * 2.39996;
+      float2 pos = float2(cos(g), sin(g)) * (1.0 + fract(j * 0.618) * (r - 1.1));
+      float atraso = fract(j * 0.377) * 0.45;
+      float k = sat((t - atraso) / 0.3);
+      float depois = sat((t - atraso - 0.3) / 0.35);
+      o = over(o, float3(0.0), sat(1.0 - length((w - pos) * float2(1.0, 1.8)) / 0.6) * k * 0.45 * (1.0 - ss(0.84, 1.0, t)));
+      o = luz(o, float3(0.9, 0.75, 0.5), glow(abs(length(w - pos) - depois * 1.2), 10.0) * step(0.999, k) * (1.0 - depois));
+    }
+  `),
+});
+
+// ---------- condições que ainda não tinham desenho (t vai de 0 a 8 s e recomeça) ----------
+const ESTRELINHAS = (cor, n, giro) => `
+  for (int i = 0; i < ${n}; i++) {
+    float g = t * ${giro} + float(i) * 6.2832 / ${n}.0;
+    float2 pos = float2(cos(g), sin(g) * 0.4) * r * 1.05 - float2(0.0, r * 0.15);
+    o = luz(o, ${V(cor)}, estrela(w - pos, r * 0.9));
+    o = over(o, float3(1.0), fill(length(w - pos) - r * 0.055));
+  }
+`;
+const OFUSCADO = (n) => MAIN(`
+  float forca = ${n}.0 / 3.0;
+  float pulso = 0.75 + 0.25 * sin(t * 3.92699 * ${n}.0);
+  float2 olho = w - float2(0.0, -r * 0.45);
+  o = luz(o, float3(1.0, 0.92, 0.35), glow(length(olho) - r * 0.25 * forca, 5.0 / r) * (0.3 + 0.55 * forca) * pulso);
+  o = luz(o, float3(1.0), estrela(olho, r * (1.0 + 2.2 * forca)) * pulso);
+  o = over(o, float3(1.0, 0.85, 0.2), fill(abs(d - r * 1.02) - 0.02 - 0.03 * forca) * (0.35 + 0.6 * forca));
+  for (int i = 0; i < ${n}; i++) {
+    float2 pos = float2((float(i) - float(${n} - 1) * 0.5) * r * 0.42, -r * 1.12);
+    o = over(o, float3(0.2, 0.12, 0.0), fill(length(w - pos) - r * 0.16));
+    o = over(o, float3(1.0, 0.9, 0.3), fill(length(w - pos) - r * 0.11));
+  }
+`);
+Object.assign(AURAS, {
+  estrela: MAIN(`
+    o = luz(o, float3(1.0, 0.78, 0.25), glow(abs(d - r), 7.0) * (0.45 + 0.2 * sin(t * 2.35619)));
+    for (int i = 0; i < 8; i++) {
+      float j = float(i);
+      float ph = fract(t * 0.5 + h(j));
+      float2 pos = float2((h(j + 2.0) - 0.5) * 1.8, 0.9 - ph * 2.0) * r;
+      o = luz(o, float3(1.0, 0.95, 0.6), estrela(w - pos, r * 0.5) * (1.0 - ph));
+    }
+  ` + ESTRELINHAS([1.0, 0.85, 0.3], 3, "1.5708")),
+  esperanca: MAIN(`
+    o = over(o, float3(0.5, 0.75, 1.0), glow(abs(d - r), 9.0) * 0.5);
+    for (int i = 0; i < 6; i++) {
+      float g = t * 0.7854 + float(i) * 1.0472;
+      float2 f = rot(w - float2(cos(g), sin(g)) * r * 1.05, -g);
+      float cristal = abs(f.x) * 0.6 + abs(f.y) * 1.7 - r * 0.17;
+      o = over(o, float3(0.15, 0.3, 0.6), fill(cristal - 0.04));
+      o = over(o, float3(0.8, 0.95, 1.0), fill(cristal));
+    }
+  `),
+  afiado: MAIN(`
+    o = luz(o, float3(0.75, 0.85, 1.0), glow(abs(d - r), 14.0) * 0.35);
+    for (int i = 0; i < 3; i++) {
+      float j = float(i);
+      float ph = fract(t * 0.75 + j * 0.333);
+      float g = j * 2.0944 + 0.6;
+      float2 f = rot(w - float2(cos(g), sin(g)) * r * 0.8, -0.785);
+      float risco = max(abs(f.x) - r * 0.55 * sin(ph * 3.14159), abs(f.y) - r * 0.035 * (1.0 - sat(abs(f.x) / (r * 0.55))));
+      o = over(o, float3(0.2, 0.25, 0.4), fill(risco - 0.025) * step(ph, 0.6));
+      o = over(o, float3(1.0), fill(risco) * step(ph, 0.6));
+      o = luz(o, float3(1.0), estrela(f, r * 0.8) * sat(1.0 - abs(ph - 0.3) * 6.0));
+    }
+  `),
+  rosa: MAIN(`
+    float2 f = rot(w, t * 0.7854);
+    float2 g = rot(f, 0.7854);
+    float longa = min(abs(f.x) * 5.0 + abs(f.y), abs(f.y) * 5.0 + abs(f.x)) - r * 1.3;
+    float curta = min(abs(g.x) * 5.0 + abs(g.y), abs(g.y) * 5.0 + abs(g.x)) - r * 0.85;
+    float fora = ss(r * 0.65, r * 0.85, d);
+    o = over(o, float3(0.05, 0.25, 0.3), fill(min(longa, curta) - 0.08) * fora);
+    o = over(o, float3(0.5, 1.0, 0.9), fill(min(longa, curta)) * fora);
+    o = over(o, float3(0.85, 1.0, 0.95), fill(abs(d - r) - 0.02) * 0.85);
+  `),
+  brisa: MAIN(`
+    for (int i = 0; i < 3; i++) {
+      float j = float(i);
+      float a1 = fract((ang / 6.2832) + t * 0.5 + j * 0.333);
+      float raio = r * (0.9 + j * 0.13);
+      float fita = abs(d - raio) - 0.045 * a1;
+      o = over(o, float3(0.65, 1.0, 0.8), fill(fita) * ss(0.35, 0.9, a1));
+      float g = -t * 3.14159 + j * 2.0944;
+      float2 e = rot(w - float2(cos(g), sin(g)) * raio, -g - 1.2);
+      o = over(o, float3(0.1, 0.3, 0.08), fill(length(e * float2(1.0, 2.3)) - r * 0.19));
+      o = over(o, float3(0.5, 0.85, 0.25), fill(length(e * float2(1.0, 2.3)) - r * 0.14));
+    }
+  `),
+  lamina: MAIN(`
+    for (int i = 0; i < 4; i++) {
+      float g = t * 1.5708 + float(i) * 1.5708;
+      float2 e = w - float2(cos(g) * r * 1.08, sin(g) * r * 0.75);
+      float peca = max(abs(e.x) - r * 0.085 * sat(1.0 - (e.y / r) * -2.4), abs(e.y) - r * 0.38);
+      float guarda = max(abs(e.x) - r * 0.16, abs(e.y + r * 0.24) - r * 0.035);
+      o = luz(o, float3(0.3, 0.6, 1.0), glow(peca, 12.0) * 0.45);
+      o = over(o, float3(0.08, 0.15, 0.35), fill(min(peca, guarda) - 0.035));
+      o = over(o, float3(0.75, 0.9, 1.0), fill(min(peca, guarda)));
+    }
+  `),
+  alquebrado: MAIN(`
+    for (int i = 0; i < 3; i++) {
+      float j = float(i);
+      float g = 0.6 + j * 0.97;
+      float2 f = rot(w, -g);
+      float racha = abs(f.y + (nz(float2(f.x * 9.0 / r, j)) - 0.5) * r * 0.35) - 0.018;
+      float trecho = step(r * 0.45, f.x) * step(f.x, r * 1.2);
+      o = over(o, float3(0.15, 0.08, 0.03), fill(racha - 0.025) * trecho);
+      o = over(o, float3(0.85, 0.65, 0.4), fill(racha) * trecho);
+    }
+    for (int i = 0; i < 9; i++) {
+      float j = float(i);
+      float ph = fract(t * 0.75 + h(j));
+      float2 pos = float2((h(j + 2.0) - 0.5) * 1.9, -0.7 + ph * ph * 1.8) * r;
+      float pedra = length(w - pos) - r * (0.05 + 0.06 * h(j + 4.0));
+      o = over(o, float3(0.2, 0.13, 0.08), fill(pedra - 0.025) * (1.0 - ph));
+      o = over(o, float3(0.65, 0.52, 0.38), fill(pedra) * (1.0 - ph));
+    }
+  `),
+  cego: MAIN(`
+    float2 v = (w - float2(0.0, -r * 0.45)) / r;
+    float nuvem = fbm(v * 3.0 + float2(t * 0.75, 0.0)) - 0.5;
+    float faixa = length(v * float2(0.85, 2.6)) - 1.0 + nuvem * 0.6;
+    o = over(o, float3(0.35, 0.1, 0.55), glow(faixa, 6.0) * 0.6);
+    o = over(o, float3(0.03, 0.0, 0.07), fill(faixa * r) * 0.94);
+    float x = min(abs(v.x - v.y * 1.0), abs(v.x + v.y * 1.0));
+    o = over(o, float3(0.85, 0.6, 1.0), fill((x - 0.07) * r) * step(abs(v.y), 0.22));
+  `),
+  ofuscado1: OFUSCADO(1), ofuscado2: OFUSCADO(2), ofuscado3: OFUSCADO(3),
+});
+
+// ---------- Arquearia do Jony: brilhos (a flecha em si é arte) ----------
+const FLECHA = (cor, alcance) => MAIN(`
+  float puxa = sat(t / 0.16);
+  o = luz(o, ${V(cor)}, glow(abs(length(p - a) - (1.1 - puxa * 0.85)), 12.0) * puxa * (1.0 - ss(0.16, 0.24, t)));
+  float ponta = sat((t - 0.16) / 0.28) * len;
+  float some = 1.0 - ss(0.44, 0.75, t);
+  o = luz(o, ${V(cor)}, step(0.16, t) * step(0.0, s) * step(s, ponta) * glow(abs(n) - 0.05, 11.0) * some * 0.65);
+` + IMPACTO(cor, "0.44", alcance) + PONTOS(cor, 14, "0.9"));
+Object.assign(EFEITOS, {
+  flechaacido: FLECHA([0.55, 0.95, 0.1], "1.1"),
+  flechasombra: FLECHA([0.6, 0.25, 0.95], "1.1"),
+  flechaluz: FLECHA([1.0, 0.8, 0.3], "1.3"),
+  flechavento: FLECHA([0.6, 0.85, 1.0], "r"),
+  flechaagua: FLECHA([0.25, 0.65, 1.0], "1.2"),
+  flechanatureza: MAIN(`
+    float carga = sat(t / 0.3);
+    float fim = 1.0 - ss(0.9, 1.0, t);
+    // carga: anéis que se fecham no arqueiro e folhas sugadas
+    for (int i = 0; i < 3; i++) {
+      float ph = fract(carga * 2.0 + float(i) * 0.333);
+      o = luz(o, float3(0.45, 1.0, 0.25), glow(abs(length(p - a) - 2.0 * (1.0 - ph)), 13.0) * ph * step(t, 0.3));
+    }
+    for (int i = 0; i < 26; i++) {
+      float j = float(i);
+      float ph = fract(carga * 2.2 + h(j));
+      float g = h(j + 3.0) * 6.2832 + ph * 2.5;
+      float2 pos = a + float2(cos(g), sin(g)) * (1.0 - ph) * 2.1;
+      o = over(o, float3(0.5, 0.85, 0.2), fill(length(rot(p - pos, g) * float2(1.0, 2.2)) - 0.11) * step(t, 0.3) * ph);
+    }
+    o = luz(o, float3(0.9, 1.0, 0.7), estrela(p - a, 1.6) * carga * (1.0 - ss(0.28, 0.36, t)));
+    // voo: duas vinhas de luz trançadas
+    float ponta = sat((t - 0.3) / 0.22) * len;
+    float some = 1.0 - ss(0.55, 0.85, t);
+    for (int i = 0; i < 2; i++) {
+      float onda = sin(s * 4.0 - t * 30.0 + float(i) * 3.14159) * 0.3;
+      o = luz(o, float3(0.5, 1.0, 0.25), step(0.3, t) * step(0.0, s) * step(s, ponta) * glow(abs(n - onda) - 0.035, 12.0) * some);
+    }
+    // impacto: ondas, coluna de luz, raios e pétalas
+    if (t >= 0.52) {
+      float k = (t - 0.52) / 0.48;
+      for (int i = 0; i < 3; i++) {
+        float kk = sat(k * 1.6 - float(i) * 0.22);
+        o = luz(o, float3(0.6, 1.0, 0.3), glow(abs(d - 2.1 * ss(0.0, 1.0, kk)), 9.0) * (1.0 - kk) * step(0.001, kk));
+      }
+      float coluna = glow(abs(w.x) - 0.55 * (1.0 - k), 5.0) * step(w.y, 0.3) * sat(1.0 + w.y / 4.5);
+      o = luz(o, float3(0.75, 1.0, 0.45), coluna * (1.0 - ss(0.5, 0.95, k)));
+      o = luz(o, float3(0.7, 1.0, 0.4), sat(sin(ang * 9.0 + k * 5.0) - 0.6) * glow(d - 0.5, 1.1) * (1.0 - ss(0.1, 0.65, k)) * 1.6);
+      o = luz(o, float3(1.0), glow(d - 0.2, 2.5) * (1.0 - ss(0.0, 0.2, k)));
+      for (int i = 0; i < 38; i++) {
+        float j = float(i);
+        float g = h(j) * 6.2832 + k * 2.0;
+        float2 pos = float2(cos(g), sin(g)) * (0.4 + h(j + 3.0) * 1.7) * ss(0.0, 0.7, k);
+        pos.y += k * k * 0.8 - sin(k * 3.14159) * h(j + 6.0) * 0.7;
+        float peca = fill(length(rot(w - pos, g * 3.0 + k * 7.0) * float2(1.0, 2.1)) - 0.12);
+        o = over(o, mix(float3(0.45, 0.8, 0.15), float3(1.0, 0.98, 0.9), step(0.65, h(j + 9.0))), peca * fim);
+        o = luz(o, float3(0.9, 1.0, 0.6), estrela(w - pos, 0.14) * step(0.8, h(j + 11.0)) * fim);
+      }
+    }
+  `),
+});

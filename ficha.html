@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="estilo.css?v=17">
+<link rel="stylesheet" href="estilo.css?v=18">
 <style>
   .coracao { position: relative; width: 320px; height: 326px; margin: 0 auto }
   .coracao svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 10px #ff4d6d66) }
@@ -19,12 +19,14 @@
   .dois { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 }
   .dois > * { min-width: 0 } .dois input { width: 100% }
   .chips { display: flex; flex-wrap: wrap; gap: 5px } .chips button { padding: 5px 8px; font-size: 12px }
+  .nivel { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 12px }
+  .nivel span { flex: 1 } .nivel input { width: 70px } .nivel.falta { color: #ffb347 }
   .chips button.on { background: #7a2f55; border-color: #ff9ac0 }
 </style>
 <div id="app">Carregando…</div>
 <script type="module">
-  import { OBR, ID, M_COND, CONDICOES, nomeDe, aplicarCondicao, removerCondicoes } from "./comum.js?v=17";
-  import * as F from "./ficha.js?v=17";
+  import { OBR, ID, M_COND, M_NIVEL, M_GRIM, CONDICOES, ehMeu, pilhaDe, nomeDe, aplicarCondicao, removerCondicoes } from "./comum.js?v=18";
+  import * as F from "./ficha.js?v=18";
   const id = new URLSearchParams(location.search).get("id");
   const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
   const fechar = () => OBR.modal.close(`${ID}/ficha`);
@@ -83,7 +85,7 @@
   async function desenhar(forcar) {
     const { token, sala, jogadores, f } = await estado();
     if (!token) return fechar();
-    const assinatura = JSON.stringify([f, token.metadata[M_COND], jogadores.map((p) => p.id)]);
+    const assinatura = JSON.stringify([f, token.metadata[M_COND], token.metadata[M_NIVEL], token.metadata[`${ID}/pilha`], jogadores.map((p) => p.id)]);
     if (!forcar && (assinatura === ultimo || app.contains(document.activeElement) && document.activeElement.tagName === "INPUT")) return;
     ultimo = assinatura;
 
@@ -91,13 +93,15 @@
       const salvas = Object.entries(sala).filter(([k, v]) => k.startsWith(F.SALA) && v);
       app.replaceChildren(el("h1", { textContent: nomeDe(token) }),
         el("div", { className: "sub", textContent: mestre ? "Este boneco ainda não tem ficha." : "O mestre ainda não criou a ficha deste boneco." }),
-        ...(mestre ? [el("button", { className: "sim grande", textContent: "❤ Criar ficha", onclick: async () => { await F.salvar(id, F.nova(nomeDe(token))); desenhar(true); } }),
+        ...(mestre ? [el("button", { className: "sim grande", textContent: "❤ Criar ficha", onclick: async () => {
+            const g = token.metadata[M_GRIM]; // já nasce com o jogador escolhido no grimório
+            await F.salvar(id, { ...F.nova(nomeDe(token)), dono: g?.dono ?? "", nomeDono: g?.nomeDono ?? "" }); desenhar(true); } }),
           ...salvas.map(([k, v]) => el("button", { className: "grande", textContent: `Usar ficha salva: ${v.nome} (${v.nomeDono})`,
             onclick: async () => { await F.vincular(id, k.slice(F.SALA.length)); await F.donoNoGrimorio(id, v.dono, v.nomeDono); desenhar(true); } }))] : []),
         botaoFechar());
       return;
     }
-    if (!mestre && f.dono !== eu) {
+    if (!mestre && f.dono !== eu && !ehMeu(token, eu)) {
       app.replaceChildren(el("div", { className: "vazio", textContent: "Só o dono desta ficha e o mestre podem abri-la." }), botaoFechar());
       return;
     }
@@ -130,12 +134,24 @@
         .map(([r, k]) => el("div", {}, r, numero(f.bonus[k], (n, v) => { n.bonus[k] = v; })))),
       el("div", { className: "secao", textContent: "Condições (toque para pôr ou tirar)" }),
       el("div", { className: "chips" }, ...Object.entries(CONDICOES).map(([k, v]) => el("button", {
-        textContent: v.texto, className: k in conds ? "on" : "", onclick: async () => {
-          try { await (k in conds ? removerCondicoes([id], k) : aplicarCondicao(id, k)); }
+        textContent: v.texto + (v.pilha && k in conds ? ` ×${pilhaDe(token, k)}` : ""), className: k in conds ? "on" : "", onclick: async () => {
+          // condição que acumula: cada toque soma um; no máximo, o toque tira
+          const tirar = k in conds && (!v.pilha || pilhaDe(token, k) >= v.pilha);
+          try { await (tirar ? removerCondicoes([id], k) : aplicarCondicao(id, k)); }
           catch { OBR.notification.show("O Owlbear não deixou você alterar este boneco; peça ao mestre.", "ERROR"); }
           desenhar(true);
         } }))),
     ];
+    if ("corrupcao" in conds) {
+      const nivel = token.metadata[M_NIVEL] ?? 0;
+      partes.push(el("div", { className: "nivel" + (nivel ? "" : " falta") },
+        el("span", { textContent: nivel ? `🩸 Corrupção: −${c.corrupcao} nos atributos, dano e cura` : "🩸 Corrupção sem efeito: informe o nível de quem corrompeu" }),
+        el("input", { type: "number", min: 0, value: nivel || "", placeholder: "Nível", onchange: async (e) => {
+          const n = Math.max(0, inteiro(e.target.value));
+          await OBR.scene.items.updateItems([id], (l) => { for (const t of l) t.metadata[M_NIVEL] = n; });
+          desenhar(true);
+        } })));
+    }
     if (mestre) {
       const dono = el("select", { style: "width:100%" }, el("option", { value: "", textContent: "NPC (sem jogador)" }),
         ...jogadores.map((p) => el("option", { value: p.id, textContent: p.name })));

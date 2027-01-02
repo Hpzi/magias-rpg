@@ -1,7 +1,8 @@
-import { OBR, buildEffect, FEITICOS } from "./comum.js?v=17";
-import { desenho } from "./arte.js?v=17";
-import { tocarMagia } from "./som.js?v=17";
-import { EFEITOS } from "./shaders.js?v=17";
+import { OBR, buildEffect, FEITICOS } from "./comum.js?v=18";
+import { desenho } from "./arte.js?v=18";
+import { coreografia } from "./coreografia.js?v=18";
+import { tocarMagia } from "./som.js?v=18";
+import { EFEITOS } from "./shaders.js?v=18";
 
 export const uniformes = (v) => Object.entries(v).map(([name, value]) => ({ name, value }));
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,14 +52,16 @@ function montar(chave, de, para, dpi, raio) {
   return pecas;
 }
 
+const CHAO = ["crisantemos", "campoespinhos"]; // brilho por cima, já que a arte fica no chão
+
 export async function animar({ chave, de, para, raio, dpi, angulo }) {
   const f = FEITICOS[chave];
   const q = enquadrar({ de: f.soAlvo ? para : de, para, raio, dpi });
   const fixos = { ...q.coords, q: ((angulo ?? 0) * Math.PI) / 360 };
   const efeito = buildEffect().effectType("STANDALONE").width(q.width).height(q.height)
     .position(q.position).sksl(EFEITOS[chave]).uniforms(uniformes({ t: 0, ...fixos }))
-    .layer("ATTACHMENT").disableHit(true).locked(true).build();
-  const pecas = montar(chave, de, para, dpi, raio);
+    .layer("ATTACHMENT").zIndex(CHAO.includes(chave) ? 3 : 1).disableHit(true).locked(true).build();
+  const pecas = [...montar(chave, de, para, dpi, raio), ...coreografia(chave, de, para, dpi, raio)];
   const ids = [efeito.id, ...pecas.map((p) => p.item.id)];
   await OBR.scene.local.addItems([efeito, ...pecas.map((p) => p.item)]);
   tocarMagia(chave, f.ms);
@@ -71,6 +74,14 @@ export async function animar({ chave, de, para, raio, dpi, angulo }) {
         for (const item of itens) {
           if (item.id === efeito.id) { item.uniforms = uniformes({ t, ...fixos }); continue; }
           const p = pecas.find((w) => w.item.id === item.id);
+          if (p.pose) {
+            const { x, y, escala, escalaY = escala, giro = 0 } = p.pose(t);
+            item.visible = escala > 0.02;
+            item.position = { x, y };
+            item.rotation = giro;
+            item.scale = item.visible ? { x: escala, y: escalaY } : { x: 0.02, y: 0.02 };
+            continue;
+          }
           // cresce, fica e some
           const entra = Math.min(1, Math.max(0, (t - p.ini) / p.dura));
           const sai = Math.min(1, Math.max(0, (p.fim - t) / 0.12));
